@@ -137,7 +137,7 @@
     var v = ((look && Number(look.variant)) || 0) % cands.length;
     var main = toHsl(rgb(cands[v]));
     var greyMain = main[1] < 0.12;
-    var base = fromHsl(main[0], greyMain ? main[1] : Math.min(0.78, Math.max(0.35, main[1])), Math.max(0.1, Math.min(0.2, main[2] * 0.55)));
+    var base = fromHsl(main[0], greyMain ? main[1] : Math.min(0.78, Math.max(0.35, main[1])), look && look.theme === 'bright' ? 0.36 : Math.max(0.1, Math.min(0.2, main[2] * 0.55)));
     var rest = cands.filter(function (c, i) { return i !== v; }).map(function (c) { return toHsl(rgb(c)); })
       .sort(function (a, b) { return (b[1] * (1 - Math.abs(b[2] - 0.55))) - (a[1] * (1 - Math.abs(a[2] - 0.55))); });
     var accent = function (hsl, light) {
@@ -196,7 +196,10 @@
   function rgba(h, a) { var c = rgb(h); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
   // The whole TV screen in tones of the flyer's main colour (look.theme === 'flyer'): from a very dark shade for
   // the background to a very pale one for the courts still to be played. Null when the social does not ask for it.
+  // look.theme === 'bright': the same, but lighter and livelier (a pink night in pinks, not in near-black), with the
+  // highlights (headings, the leader, the top court) in a pale tone of the colour instead of the club's yellow.
   function theme(look) {
+    if (look && look.theme === 'bright' && candidates(look).length) return bright(look);
     if (!look || look.theme !== 'flyer' || !candidates(look).length) return null;
     var m = toHsl(rgb(colours(look).base)), hue = m[0], s = m[1] < 0.12 ? m[1] : Math.max(0.5, Math.min(0.82, m[1]));
     var t = function (sat, l) { var c = fromHsl(hue, s * sat, l); return hex(c[0], c[1], c[2]); };
@@ -204,6 +207,14 @@
     return { bg: t(0.85, 0.12), blob1: t(0.9, 0.2), blob2: t(0.8, 0.16), panel: t(0.85, 0.26), deep: t(0.9, 0.21), main: t(1, 0.53), mid: t(0.95, 0.74), pale: pale,
       soft: t(0.85, 0.85), ink: ink, dim: t(0.55, 0.62),
       wheel: [[t(1, 0.53), '#ffffff'], [pale, ink], [t(0.95, 0.38), '#ffffff'], [t(0.95, 0.77), ink], [t(0.85, 0.23), '#ffffff'], [t(1, 0.64), '#ffffff']] };
+  }
+  function bright(look) {
+    var m = toHsl(rgb(candidates(look)[Number(look.variant) || 0] || candidates(look)[0])), hue = m[0], s = Math.max(0.6, Math.min(0.9, m[1]));
+    var t = function (sat, l) { var c = fromHsl(hue, Math.min(1, s * sat), l); return hex(c[0], c[1], c[2]); };
+    var ink = t(0.9, 0.2), pale = t(1, 0.95);
+    return { bg: t(0.75, 0.24), blob1: t(0.9, 0.36), blob2: t(0.85, 0.3), panel: t(0.8, 0.33), deep: t(0.85, 0.28), main: t(1, 0.56), mid: t(1, 0.76), pale: pale,
+      soft: t(1, 0.88), ink: ink, dim: t(0.7, 0.72), hi: t(1, 0.84),
+      wheel: [[t(1, 0.56), '#ffffff'], [pale, ink], [t(0.95, 0.4), '#ffffff'], [t(1, 0.8), ink], [t(0.85, 0.26), '#ffffff'], [t(1, 0.66), '#ffffff']] };
   }
   // A logo for the banner, from a picture the organizer chose: made small, kept as PNG so a see-through background
   // stays see-through. Also read from it: the colour of its background (bg; null when see-through) so the banner

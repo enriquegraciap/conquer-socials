@@ -710,6 +710,18 @@ body.tv.themed .wptr { filter: drop-shadow(0 .4vmin .5vmin rgba(0,0,0,.5)); }
 body.tv.themed .wbox.l .wptr { border-right-color: var(--t-pale); }
 body.tv.themed .wbox.r .wptr { border-left-color: var(--t-pale); }
 body.tv.themed .inter { background: var(--t-bg); }
+/* a bright theme (look.theme 'bright'): highlights in a pale tone of its colour instead of the club's yellow */
+body.tv.themed.bright .tvboard h2, body.tv.themed.bright .tvsit .lab, body.tv.themed.bright .tvrow.lead .nm, body.tv.themed.bright .tvrow.lead .pt,
+body.tv.themed.bright .tvsit.sign .line .det .when { color: var(--t-hi); }
+body.tv.themed.bright .tvcourt.king .cn, body.tv.themed.bright .tvcourt.king .cn span { color: var(--t-hi); }
+body.tv.themed.bright .tvcourt.king, body.tv.themed.bright .tvcourt.king:not(.done) { border-color: var(--t-hi); box-shadow: 0 0 0 .3vmin var(--t-main); }
+body.tv.themed.bright .podium div:first-child { color: #fff; }
+body.tv.themed.bright .tvrow .nm .rt { color: var(--t-hi); }
+/* crowns at both ends of the social's name */
+#bartitle .crown { display: inline-block; width: 1.5em; height: 1.2em; vertical-align: -.2em; filter: drop-shadow(0 .2vmin .5vmin rgba(0,0,0,.45)); }
+#bartitle .crown svg { display: block; width: 100%; height: 100%; }
+#bartitle .crown.l { margin-right: .35em; transform: rotate(-12deg); }
+#bartitle .crown.r { margin-left: .35em; transform: rotate(12deg); }
 
 /* ---- TV on a portrait screen ------------------------------------------------------------------
    The same things as on a landscape TV, stacked: banner, the round and its courts, tonight's and the month's

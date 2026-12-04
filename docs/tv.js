@@ -188,7 +188,23 @@
     else if (st.mode === 'intro') { /* nothing to fetch: the slides are part of the page */ }
     else decide();
     if (st.mode !== 'menu' && st.mode !== 'boot' && !fixed && st.ticks % 3 === 0) checkPairing();
+    if (st.ticks % 150 === 75) checkUpdate();
     status();
+  }
+  // A TV is left on for weeks. Every five minutes it looks whether a newer version of this page has been published,
+  // and if so it starts again on it (everything it shows is in the database, so nothing is lost). It tries each new
+  // version once, so a page still cached by the network cannot make it start again and again.
+  var BUILD = (function () { var el = document.querySelector('script[src*="tv.js"]'), m = el && /[?&]v=(\d+)/.exec(el.getAttribute('src')); return m ? Number(m[1]) : 0; })();
+  function checkUpdate() {
+    if (!BUILD || !window.fetch) return;
+    fetch('index.html?u=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+      var m = /tv\.js\?v=(\d+)/.exec(html || ''), v = m ? Number(m[1]) : 0;
+      if (v <= BUILD) return;
+      var tried = ''; try { tried = sessionStorage.getItem('cqTvUpdate') || ''; } catch (e) { /* none */ }
+      if (tried === String(v)) return;
+      try { sessionStorage.setItem('cqTvUpdate', String(v)); } catch (e) { return; }      // cannot remember the try: better not to start again at all
+      location.reload();
+    }).catch(function () { /* next time */ });
   }
   // Has someone pointed this TV at something else from the admin page?
   function checkPairing() {
@@ -743,11 +759,29 @@
     var size = parseFloat(getComputedStyle(b).fontSize), min = size * 0.5, guard = 0;
     while (b.scrollWidth > b.clientWidth + 1 && size > min && guard++ < 30) { size *= 0.96; b.style.fontSize = size + 'px'; }
   }
+  // A queen's crown in gold, set with diamonds and pink stones (for a social whose look asks for crowns).
+  function crownSvg(side) {
+    var sp = document.createElement('span');
+    sp.className = 'crown ' + side; sp.setAttribute('aria-hidden', 'true');
+    sp.innerHTML = '<svg viewBox="0 0 120 96"><defs><linearGradient id="cg' + side + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".55" stop-color="#f4b63f"/><stop offset="1" stop-color="#c98a1c"/></linearGradient>' +
+      '<linearGradient id="cd' + side + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe9ff"/></linearGradient></defs>' +
+      '<path d="M10 78 L4 26 L32 50 L46 14 L60 44 L74 14 L88 50 L116 26 L110 78 Z" fill="url(#cg' + side + ')" stroke="#7a4a07" stroke-width="3" stroke-linejoin="round"/>' +
+      '<rect x="8" y="76" width="104" height="14" rx="4" fill="url(#cg' + side + ')" stroke="#7a4a07" stroke-width="3"/>' +
+      '<circle cx="4" cy="24" r="6" fill="#ff5fa2" stroke="#7a4a07" stroke-width="2"/><circle cx="116" cy="24" r="6" fill="#ff5fa2" stroke="#7a4a07" stroke-width="2"/>' +
+      '<circle cx="46" cy="11" r="6" fill="url(#cd' + side + ')" stroke="#7a4a07" stroke-width="2"/><circle cx="74" cy="11" r="6" fill="url(#cd' + side + ')" stroke="#7a4a07" stroke-width="2"/>' +
+      '<path d="M60 26 L68 38 L60 50 L52 38 Z" fill="#ff3d8b" stroke="#7a4a07" stroke-width="2"/>' +
+      '<path d="M32 60 L37 66 L32 72 L27 66 Z" fill="url(#cd' + side + ')"/><path d="M88 60 L93 66 L88 72 L83 66 Z" fill="url(#cd' + side + ')"/>' +
+      '<circle cx="24" cy="83" r="3.5" fill="#ff8cc6"/><circle cx="42" cy="83" r="3.5" fill="#ffffff"/><circle cx="60" cy="83" r="4.5" fill="#ff3d8b"/><circle cx="78" cy="83" r="3.5" fill="#ffffff"/><circle cx="96" cy="83" r="3.5" fill="#ff8cc6"/>' +
+      '<path d="M60 56 L64 62 L60 68 L56 62 Z" fill="#ffffff" fill-opacity=".9"/></svg>';
+    return sp;
+  }
   // Top banner: the social's name, and under it, small, the format it is played in.
   function barTitle() {
     var b = document.getElementById('bartitle'), sub = document.getElementById('barsub'), meta = st.series[st.seriesId] || {};
     if (b) {
-      b.textContent = st.mode === 'menu' ? 'Main menu' : st.seriesName || '';
+      var crowns = st.mode === 'show' && !!st.seriesName && !!(meta.look && meta.look.crowns);      // a crown at each end of the name
+      if (crowns) b.replaceChildren(crownSvg('l'), document.createTextNode(st.seriesName), crownSvg('r'));
+      else b.textContent = st.mode === 'menu' ? 'Main menu' : st.seriesName || '';
       b.classList.toggle('social', st.mode === 'show' && !!st.seriesName);     // a social's name gets the brush script
       fitTitle();
     }
@@ -789,13 +823,14 @@
     }).catch(function () { st.logoKey = ''; });
   }
   // A social can ask for the whole screen in tones of its flyer's colour (Flyer and look, on the organizer's device).
-  var THEME_VARS = ['bg', 'blob1', 'blob2', 'panel', 'deep', 'main', 'mid', 'pale', 'soft', 'ink', 'dim'];
+  var THEME_VARS = ['bg', 'blob1', 'blob2', 'panel', 'deep', 'main', 'mid', 'pale', 'soft', 'ink', 'dim', 'hi'];
   function applyTheme(th) {
     var sig = th ? JSON.stringify(th) : '';
     if (sig === (st.themeSig || '')) return false;
     st.themeSig = sig; st.theme = th;
     document.body.classList.toggle('themed', !!th);
-    THEME_VARS.forEach(function (k) { if (th) document.body.style.setProperty('--t-' + k, th[k]); else document.body.style.removeProperty('--t-' + k); });
+    THEME_VARS.forEach(function (k) { if (th && th[k]) document.body.style.setProperty('--t-' + k, th[k]); else document.body.style.removeProperty('--t-' + k); });
+    document.body.classList.toggle('bright', !!(th && th.hi));
     return true;
   }
   function bigLeft(title, sub, body) { return h('div', 'tvleft', [head(title, false), h('div', 'tvbig', body), h('div')]); }

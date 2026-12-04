@@ -279,12 +279,43 @@
         h('div', 'code', st.id)
       ])
     ]));
-    Array.prototype.forEach.call(root.querySelectorAll('.pickbtn b'), function (el) {      // long names shrink to fit
-      var size = parseFloat(getComputedStyle(el).fontSize), min = size * 0.55, guard = 0;
-      while (el.scrollWidth > el.clientWidth + 1 && size > min && guard++ < 24) { size *= 0.95; el.style.fontSize = size + 'px'; }
-    });
+    fitMenu();
     var again = had && root.querySelector('[data-pick="' + had + '"]');
     (again || items[0]).focus();
+  }
+
+  // However many socials and flyer slideshows there are, the whole menu stays on one screen: when the big buttons
+  // do not fit, they get smaller step by step (more columns, smaller letters, then names only). Only if even the
+  // smallest step does not fit does the list scroll, and then the remote's arrows bring the chosen one into view.
+  var MENU_FIT = [null, { cols: 2, b: 3.4, span: 1.9, pad: 1.2 }, { cols: 3, b: 2.9, span: 1.7, pad: 1 }, { cols: 3, b: 2.6, pad: .8, bare: true },
+    { cols: 4, b: 2.2, pad: .6, bare: true, small: true }, { cols: 5, b: 1.8, pad: .5, bare: true, small: true }];
+  function fitMenu() {
+    var box = root.querySelector('.tvmenu'), list = box && box.querySelector('.list'), wrap = box && box.querySelector('.items');
+    if (!wrap) return;
+    var btns = wrap.querySelectorAll('.pickbtn'), last = btns[btns.length - 1];
+    var fits = function () {
+      var r = box.getBoundingClientRect(), pb = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+      var bottom = Math.min(r.bottom - pb, list.getBoundingClientRect().bottom);
+      return last.getBoundingClientRect().bottom <= bottom + 1;
+    };
+    var apply = function (lv) {
+      box.classList.toggle('scroll', false);
+      box.classList.toggle('small', !!(lv && lv.small));
+      wrap.style.gridTemplateColumns = lv ? 'repeat(' + lv.cols + ', minmax(0, 1fr))' : '';
+      wrap.style.gap = lv ? '1vmin 1vw' : '';
+      Array.prototype.forEach.call(btns, function (bt) {
+        bt.style.padding = lv ? lv.pad + 'vmin 1.4vw' : '';
+        var b = bt.querySelector('b'), sp = bt.querySelector('span');
+        b.style.fontSize = lv ? lv.b + 'vmin' : '';
+        if (sp) { sp.style.fontSize = lv && lv.span ? lv.span + 'vmin' : ''; sp.hidden = !!(lv && lv.bare); }
+      });
+      Array.prototype.forEach.call(btns, function (bt) {      // long names shrink to fit their button
+        var el = bt.querySelector('b'), size = parseFloat(getComputedStyle(el).fontSize), min = size * 0.55, guard = 0;
+        while (el.scrollWidth > el.clientWidth + 1 && size > min && guard++ < 24) { size *= 0.95; el.style.fontSize = size + 'px'; }
+      });
+    };
+    for (var i = 0; i < MENU_FIT.length; i++) { apply(MENU_FIT[i]); if (fits()) return; }
+    box.classList.add('scroll');      // still too many: the list scrolls
   }
 
   // ---------------------------------------------------------------- intro to padel
@@ -473,7 +504,7 @@
     var mName = MONTHS[Number(fl.month.slice(5, 7)) - 1] || '';
     var grid = h('div', 'lbgrid', fl.boards.map(function (b) {
       var head = h('div', 'lbname', [h('b', null, b.name), h('span', null, b.format + (b.format ? ' \u00b7 ' : '') + b.nights + (b.nights === 1 ? ' night' : ' nights'))]);
-      if (b.look && (b.look.wide || b.look.tall)) L.paint(head, b.look);
+      if (b.look && (b.look.wide || b.look.tall || b.look.chosen)) L.paint(head, b.look);
       var card = h('div', 'lbcard', [head, h('div', 'lbrows', b.rows.map(function (r, i) {
         return h('div', 'lbrow', [h('span', 'md', MEDALS[i]), h('span', 'nm', r.name), h('span', 'pt', [String(r.points), h('small', null, 'pts')])]);
       }))]);
@@ -723,7 +754,7 @@
     var fmt = st.mode === 'show' ? (FORMATS[meta.format] || '') : '';
     if (sub) sub.textContent = fmt ? fmt.charAt(0).toUpperCase() + fmt.slice(1).toLowerCase() : '';     // "Fixed partner, king's court"
     // a social with a flyer gets a banner in the flyer's colours; everything else keeps the club's own
-    var look = st.mode === 'show' && meta.look && (meta.look.wide || meta.look.tall || meta.look.bar) ? meta.look : null;
+    var look = st.mode === 'show' && meta.look && (meta.look.wide || meta.look.tall || meta.look.bar || meta.look.chosen) ? meta.look : null;      // (chosen: colours picked without a flyer)
     // (a strip of the flyer itself as the banner: its picture is fetched once per choice, and painted when it is here)
     var bandKey = look && look.band && !look.bar ? st.seriesId + ':' + (look.bandRev || 0) : '';
     if (bandKey !== (st.bandKey || '')) {
@@ -1415,14 +1446,15 @@
     var at = list.indexOf(document.activeElement), fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
     var to = at < 0 ? 0 : Math.max(0, Math.min(list.length - 1, at + (fwd ? 1 : -1)));
     list[to].focus();
+    if (list[to].scrollIntoView) list[to].scrollIntoView({ block: 'nearest' });      // a long menu scrolls with the remote
     e.preventDefault();
   });
   fsDoc.addEventListener('fullscreenchange', fullChanged);
   fsDoc.addEventListener('webkitfullscreenchange', fullChanged);
   document.addEventListener('keydown', function (e) { if (e.metaKey || e.ctrlKey) return; if (e.key === 'f' || e.key === 'F') toggleFull(); else if ((e.key === 'm' || e.key === 'M') && st.mode !== 'menu') choose(MENU); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
-  window.addEventListener('resize', function () { if (st.mode === 'show' && st.shown) draw(); else fit(); fitTitle(); });      // also when a screen is turned
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fit(); fitTitle(); });
+  window.addEventListener('resize', function () { if (st.mode === 'show' && st.shown) draw(); else if (st.mode === 'menu') fitMenu(); else fit(); fitTitle(); });      // also when a screen is turned
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (st.mode === 'menu') fitMenu(); else fit(); fitTitle(); });
   setInterval(showDate, 1000);
   showDate();
 

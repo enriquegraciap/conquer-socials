@@ -126,6 +126,7 @@
       setTo: opts.setTo === 6 ? 6 : 4,           // sets are played to 4 games or to 6 games
       seed: opts.seed || Math.floor(Math.random() * 1e9),
       mult: multOf(opts),                        // 2 = double points tonight (a 4-1 set gives 8 and 2)
+      day: opts.day === 'today' || opts.day === 'tonight' ? opts.day : null,   // "Today" or "Tonight" on screen; null = by the start time
       teams: {},
       rounds: []
     };
@@ -139,6 +140,7 @@
   // x is a session or its saved results (both carry start, the HH:MM the first round was drawn at). Before the start
   // there is no time yet: pass now (a Date) to go by the clock. With neither, the wheel socials count as daytime.
   function isDaytime(x, now) {
+    if (x && (x.day === 'today' || x.day === 'tonight')) return x.day === 'today';   // the organizer's choice, whatever the time
     var t = /^(\d{1,2}):(\d{2})/.exec((x && x.start) || (now ? localTime(now) : ''));
     if (!t) return !!x && x.format === 'wheel';
     var min = Number(t[1]) * 60 + Number(t[2]);
@@ -1149,6 +1151,7 @@
       rounds: session.rounds.filter(roundComplete).length, entries: entries
     };
     if (session.start) doc.start = session.start;        // when it began: decides "today" or "tonight" wherever the results are shown
+    if (session.day) doc.day = session.day;              // ...unless the social says which word it wants
     if (multOf(session) > 1) doc.mult = multOf(session); // a double points night (the points saved here are already doubled)
     return doc;
   }

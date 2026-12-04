@@ -128,7 +128,7 @@
     var meta = state.series[state.seriesId] || {};
     state.session = E.newSession({
       seriesId: state.seriesId, seriesName: meta.name || '', format: meta.format, scoring: meta.scoring,
-      courts: prev ? prev.courts : (meta.courts || []), round1: prev ? prev.round1 : 'random', setTo: prev ? prev.setTo : 4
+      courts: prev ? prev.courts : (meta.courts || []), round1: prev ? prev.round1 : 'random', setTo: prev ? prev.setTo : 4, day: meta.day
     });
     state.remote = null; state.remoteResults = null;
     touch();

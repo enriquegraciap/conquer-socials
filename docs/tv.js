@@ -153,10 +153,10 @@
     S.get('pub/series').then(function (list) {
       st.series = list || {};
       st.lastOk = Date.now();
-      return fixed ? null : S.get('pub/screens/' + st.id).catch(function () { return null; });
+      return fixed ? null : screens();
     }).then(function (scr) {
       st.busy = false;
-      takePairing(scr);
+      takeScreens(scr);
       var ids = Object.keys(st.series), choice = S.pref('tvShow') || '';
       var want = fixed && (isFly(fixed) || fixed === INTRO || st.series[fixed]) ? fixed
         : isFly(choice) || (choice === INTRO && hasIntro) ? choice
@@ -173,9 +173,25 @@
   }
   // A choice made for this TV on the admin page counts once, when it is made: it replaces whatever the TV was
   // showing, and a later choice on the TV's own menu replaces it in turn.
-  function takePairing(scr) {
-    if (!scr || !scr.seriesId || String(scr.at || 0) === S.pref('tvPairAt')) return false;
-    S.pref('tvPairAt', String(scr.at || 0));
+  // pub/screens/ALL is a choice made for every TV at once (a code is four characters, so it is no TV's own). Only a
+  // recent one counts, so a TV switched on days later does not jump to an old night.
+  function screens() {
+    var one = function (code) { return S.get('pub/screens/' + code).catch(function () { return null; }); };
+    return Promise.all([one(st.id), one('ALL')]);
+  }
+  function takeScreens(both) {
+    if (!both) return false;
+    var mine = both[0], all = both[1] && Date.now() - (both[1].at || 0) < 6 * 3600000 ? both[1] : null;
+    var list = [[mine, 'tvPairAt'], [all, 'tvAllAt']].filter(function (x) { return x[0]; })
+      .sort(function (a, b) { return (a[0].at || 0) - (b[0].at || 0); });       // the newer choice is taken last, so it wins
+    var took = false;
+    list.forEach(function (x) { if (takePairing(x[0], x[1])) took = true; });
+    return took;
+  }
+  function takePairing(scr, pref) {
+    pref = pref || 'tvPairAt';
+    if (!scr || !scr.seriesId || String(scr.at || 0) === S.pref(pref)) return false;
+    S.pref(pref, String(scr.at || 0));
     S.pref('tvShow', scr.seriesId);
     st.restHold = Date.now() + 10 * 60000;        // someone asked for it: it stays up for a while even if the social is over
     return true;
@@ -208,7 +224,7 @@
   }
   // Has someone pointed this TV at something else from the admin page?
   function checkPairing() {
-    S.get('pub/screens/' + st.id).then(function (scr) { if (takePairing(scr)) decide(); }).catch(function () { /* tried again on a later tick */ });
+    screens().then(function (both) { if (takeScreens(both)) decide(); }).catch(function () { /* tried again on a later tick */ });
   }
   // Pick up a new name for the social on screen without reloading the page.
   function refreshEvent() {

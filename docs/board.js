@@ -59,7 +59,7 @@
       st.night = best ? best.doc : null;
       var stayed = {};                                                   // the night's table leaves out whoever was removed during it
       if (best) Object.keys(best.doc.entries).forEach(function (k) { if (!best.doc.entries[k].left) stayed[k] = best.doc.entries[k]; });
-      st.nightRows = best ? E.monthlyBoard({ n: { date: best.doc.date, entries: stayed } }) : [];
+      st.nightRows = best ? E.monthlyBoard({ n: { date: best.doc.date, entries: best.doc.teams || stayed } }) : [];   // a wheel day with partners all day: by team
       st.month = best ? best.month : (months[months.length - 1] || '');
       st.monthRows = st.month ? E.monthlyBoard(res[st.month]) : [];
       st.nights = st.month ? Object.keys(res[st.month] || {}).filter(function (k) { return !!(res[st.month][k] || {}).entries; }).length : 0;

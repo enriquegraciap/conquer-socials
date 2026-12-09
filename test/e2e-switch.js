@@ -121,9 +121,9 @@ const BASE = 'http://localhost:8787', DB = BASE + '/db', SHOTS = __dirname + '/s
   await tv.goto(BASE + '/tv/?db=' + DB);
   await tv.waitForSelector('text=8 players checked in');
   await admin.click('#startNight');
-  await admin.waitForSelector('#showCourts', { timeout: 15000 });
+  await admin.waitForSelector('#showCourtsNow', { timeout: 15000 });      // straight to the courts, before the other pairs are spun
   await tv.waitForSelector('.wheelshow', { timeout: 15000 });
-  await admin.click('#showCourts');
+  await admin.click('#showCourtsNow');
   await tv.waitForFunction(() => !document.querySelector('.wheelshow') && document.querySelectorAll('.tvcourt').length === 2, null, { timeout: 20000 });
   courts = await tvCourts();
   const wx = courts[0].a.split(' & ')[0], wxMate = courts[0].a.split(' & ')[1], wy = courts[1].b.split(' & ')[0], wyMate = courts[1].b.split(' & ')[1];

@@ -411,3 +411,82 @@ test('wheel: on one court the bronze match waits for the final; a pair that lost
   assert.deepEqual(last.courts.map(c => c.label), ['Final']);
   assert.equal(last.title, 'Final');
 });
+
+test('wheel: the TV shows one pair per press; letting go (or the first score) shows them all', () => {
+  const s = day(10);
+  E.wheelSpin(s);
+  assert.equal(E.wheelShown(s), 1);
+  assert.ok(E.wheelNextPair(s)); assert.equal(E.wheelShown(s), 2);
+  E.wheelNextPair(s); E.wheelNextPair(s); E.wheelNextPair(s);
+  assert.equal(E.wheelShown(s), 5);
+  assert.equal(E.wheelNextPair(s), false, 'no sixth pair');
+  const t = day(8); E.wheelSpin(t); E.wheelRelease(t);
+  assert.equal(E.wheelShown(t), 4);
+  const u = day(8); E.wheelSpin(u); delete u.wheel.shown;
+  assert.equal(E.wheelShown(u), 4, 'a day spun before this change shows every pair');
+});
+
+test('wheel: two players switch teams by hand without a new spin; nobody else changes partner', () => {
+  const s = day(10);
+  E.wheelSpin(s);
+  const before = s.wheel.teams.map(t => t.slice());
+  const [x, y] = [before[0][0], before[1][1]];
+  const out = E.wheelSwap(s, x, y);
+  assert.ok(out.ok && out.now);
+  assert.equal(s.wheel.spin, 1, 'no new spin');
+  assert.deepEqual(s.wheel.teams[0], [y, before[0][1]]);
+  assert.deepEqual(s.wheel.teams[1], [before[1][0], x]);
+  for (let i = 2; i < 5; i++) assert.deepEqual(s.wheel.teams[i], before[i]);
+  shape(s, E.currentRound(s));
+  // the round being played follows: x now plays next to team 1's first player
+  const c = E.currentRound(s).courts.find(c => E.courtIds(c).includes(x));
+  if (c) assert.ok(E.sideIds(c, E.sideOf(c, x)).includes(before[1][0]));
+  assert.equal(E.wheelSwap(s, x, before[1][0]).ok, false, 'already on the same team');
+  // after a score on their court the switch counts from the next round
+  play(s);
+  const r = E.currentRound(s);
+  const i0 = r.courts.findIndex(c => c.ta === 0 || c.tb === 0);
+  E.setScore(s, r.n, i0, 4, 2);
+  const out2 = E.wheelSwap(s, s.wheel.teams[0][0], s.wheel.teams[2][0]);
+  assert.ok(out2.ok); assert.equal(out2.now, false);
+  play(s); shape(s, E.currentRound(s));
+});
+
+test('wheel: a late player joins a team as its third, or two late players make a new team before the first score', () => {
+  const s = day(8);
+  E.wheelSpin(s);
+  E.addTeam(s, ['Late One']); E.addTeam(s, ['Late Two']);
+  const l1 = E.activeTeams(s).find(t => t.name === 'Late One').id, l2 = E.activeTeams(s).find(t => t.name === 'Late Two').id;
+  assert.equal(E.wheelTeamOf(s, l1), -1);
+  const out = E.wheelNewTeam(s, l1, l2);
+  assert.ok(out.ok, out.error);
+  assert.equal(s.wheel.teams.length, 5);
+  assert.deepEqual(s.wheel.stages, E.wheelPlan(10).stages, 'the pool is planned for five teams');
+  assert.equal(s.wheel.spin, 1);
+  shape(s, E.currentRound(s));
+  play(s);
+  E.addTeam(s, ['Late Three']);
+  const l3 = E.activeTeams(s).find(t => t.name === 'Late Three').id;
+  E.addTeam(s, ['Late Four']);
+  const l4 = E.activeTeams(s).find(t => t.name === 'Late Four').id;
+  assert.equal(E.wheelNewTeam(s, l3, l4).ok, false, 'not once a score is in');
+  assert.ok(E.wheelJoin(s, l3, 2).ok);
+  assert.equal(s.wheel.teams[2].length, 3);
+  for (let k = 0; k < 3; k++) { play(s); const r = E.currentRound(s); if (r && E.wheelState(s) === 'playing') shape(s, r); }
+});
+
+test('wheel: with the same partners all day, today’s table is by team (the month stays per player)', () => {
+  const s = day(8);
+  E.wheelSpin(s);
+  play(s);
+  const rows = E.dayBoard(s);
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every(r => r.isTeam && r.players.length === 2));
+  assert.equal(rows[0].points, 4);
+  const doc = E.resultsDoc(s);
+  assert.equal(Object.keys(doc.entries).length, 8, 'the month counts players');
+  assert.equal(Object.keys(doc.teams).length, 4);
+  const six = day(6); E.wheelSpin(six); play(six);
+  assert.ok(!E.dayBoard(six)[0].isTeam, 'partners change with fewer than eight: per player');
+  assert.equal(E.resultsDoc(six).teams, undefined);
+});

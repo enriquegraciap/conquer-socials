@@ -764,7 +764,7 @@
     }
     var left = best.slice(0, T), right = best.slice(T, 2 * T), teams = left.map(function (l, i) { return [l, right[i]]; });
     if (best.length > 2 * T) teams[Math.floor(rng() * T)].push(best[2 * T]);     // the odd one out joins a team as its third
-    session.wheel = { spin: spin, start: session.rounds.length, left: left, right: right, teams: teams, sit: sit, stages: plan.stages, respin: plan.respin, hold: true };
+    session.wheel = { spin: spin, start: session.rounds.length, left: left, right: right, teams: teams, sit: sit, stages: plan.stages, respin: plan.respin, hold: true, shown: 1 };
     wheelAdvance(session);
     return { ok: true, spin: spin, teams: teams, sit: sit, plan: plan };
   }
@@ -773,7 +773,126 @@
   function wheelRelease(session) {
     if (!session.wheel || !session.wheel.hold) return false;
     session.wheel.hold = false;
+    session.wheel.shown = session.wheel.left.length;
     return true;
+  }
+  // The wheels on the TV stop on one pair per press: how many pairs are showing (older days: all of them).
+  function wheelShown(session) {
+    var w = session.wheel;
+    if (!w || !w.left) return 0;
+    return !w.hold || typeof w.shown !== 'number' ? w.left.length : Math.max(1, Math.min(w.shown, w.left.length));
+  }
+  // The organizer presses for the next pair: the TV spins the two wheels again.
+  function wheelNextPair(session) {
+    var w = session.wheel;
+    if (!w || !w.hold || wheelShown(session) >= w.left.length) return false;
+    w.shown = wheelShown(session) + 1;
+    return true;
+  }
+
+  // ---- Wheel teams changed by hand, without spinning again ----------------------------------
+  // Any change bumps wheel.ed, so a TV that still shows the wheels draws the pairs again.
+  function wheelTeamOf(session, id) {
+    var t = ((session.wheel || {}).teams || []);
+    for (var i = 0; i < t.length; i++) if (t[i].indexOf(id) >= 0) return i;
+    return -1;
+  }
+  function blockHasScores(session) {
+    var w = session.wheel;
+    return !!w && session.rounds.slice(w.start).some(roundHasScores);
+  }
+  function wheelEditable(session) {
+    if (!isWheel(session) || !session.wheel || session.status !== 'live') return { ok: false, error: 'There are no wheel teams to change yet.' };
+    return { ok: true };
+  }
+  // Two players change places: in their teams for the rest of this set of partners, and in the round being played
+  // when neither of their courts has a score yet (otherwise from the next round on). Either can be sitting out.
+  function wheelSwap(session, x, y) {
+    var can = wheelEditable(session);
+    if (!can.ok) return can;
+    var here = function (id) { return session.teams[id] && !session.teams[id].left; };
+    if (x === y || !here(x) || !here(y)) return { ok: false, error: 'Pick two different players.' };
+    var w = session.wheel, tx = wheelTeamOf(session, x), ty = wheelTeamOf(session, y);
+    if (tx < 0 && ty < 0) return { ok: false, error: 'Neither of them is in a team yet.' };
+    if (tx === ty) return { ok: false, error: 'They are already on the same team.' };
+    var flip = function (id) { return id === x ? y : id === y ? x : id; };
+    w.teams = w.teams.map(function (t) { return t.map(flip); });
+    w.left = w.left.map(flip); w.right = w.right.map(flip); w.sit = (w.sit || []).map(flip);
+    var cur = currentRound(session), now = false;
+    if (cur && cur.n > w.start) {
+      var busy = cur.courts.some(function (c) { return (sideOf(c, x) || sideOf(c, y)) && courtDone(c); });
+      if (!busy) {
+        cur.courts.forEach(function (c) {
+          if (courtDone(c)) return;
+          ['a', 'b'].forEach(function (side) { if (Array.isArray(c[side])) c[side] = c[side].map(flip); });
+        });
+        cur.sitting = cur.sitting.map(flip);
+        now = true;
+      }
+    }
+    w.ed = (w.ed || 0) + 1;
+    return { ok: true, now: now };
+  }
+  // A player who is in no team (a late arrival) joins team i as its third: the three take turns resting.
+  function wheelJoin(session, id, i) {
+    var can = wheelEditable(session);
+    if (!can.ok) return can;
+    var w = session.wheel;
+    if (!session.teams[id] || session.teams[id].left) return { ok: false, error: 'That player is not on the list.' };
+    if (wheelTeamOf(session, id) >= 0) return { ok: false, error: 'Already in a team.' };
+    if (!w.teams[i]) return { ok: false, error: 'That team is gone.' };
+    var ins = w.teams[i].filter(function (x) { return session.teams[x] && !session.teams[x].left; });
+    if (ins.length >= 3) return { ok: false, error: 'That team already has three players.' };
+    w.teams[i].push(id);
+    var si = (w.sit || []).indexOf(id); if (si >= 0) w.sit.splice(si, 1);
+    w.ed = (w.ed || 0) + 1;
+    return { ok: true, full: ins.length === 1 };
+  }
+  // Two players who are in no team make a new one. Only before the first score of this set of partners: the pool
+  // is planned again for the new number of teams (nobody else's partner changes).
+  function wheelNewTeam(session, x, y) {
+    var can = wheelEditable(session);
+    if (!can.ok) return can;
+    var w = session.wheel, here = function (id) { return session.teams[id] && !session.teams[id].left; };
+    if (x === y || !here(x) || !here(y)) return { ok: false, error: 'Pick two different players.' };
+    if (wheelTeamOf(session, x) >= 0 || wheelTeamOf(session, y) >= 0) return { ok: false, error: 'One of them is already in a team.' };
+    if (blockHasScores(session)) return { ok: false, error: 'A score is already in: a new team cannot join the pool now. Add them to a team as a third player, or spin the wheel again.' };
+    var n = w.teams.reduce(function (m, t) { return m + t.filter(here).length; }, 0) + 2, plan = wheelPlan(n);
+    if (!plan || plan.teams !== w.teams.length + 1 || plan.sit !== 0) return { ok: false, error: 'With ' + n + ' players the day runs differently: spin the wheel again for new teams.' };
+    w.teams.push([x, y]); w.left.push(x); w.right.push(y);
+    w.sit = (w.sit || []).filter(function (id) { return id !== x && id !== y; });
+    w.stages = plan.stages; w.respin = plan.respin;
+    if (typeof w.shown === 'number' && w.hold) w.shown = Math.min(w.shown + 1, w.left.length);
+    var cur = currentRound(session);
+    if (cur && cur.n > w.start && !roundHasScores(cur)) session.rounds.pop();   // the first round is drawn again with the new team
+    wheelAdvance(session);
+    w.ed = (w.ed || 0) + 1;
+    return { ok: true };
+  }
+  // Today's table on a wheel day where partners stay together all day: one line per team. Any other day (and a
+  // day whose earlier partners already scored): one line per player, as everywhere else.
+  function dayBoard(session) {
+    var w = session.wheel;
+    if (!isWheel(session) || !w || w.respin || session.status === 'setup' || session.rounds.slice(0, w.start).some(roundHasScores)) return leaderboard(session);
+    var mult = multOf(session), of = {};
+    w.teams.forEach(function (t, i) { t.forEach(function (id) { of[id] = i; }); });
+    var rows = w.teams.map(function (t, i) {
+      var ids = t.filter(function (id) { return session.teams[id]; }), names = ids.map(function (id) { return session.teams[id].name; });
+      return { key: 'team' + i, team: i, name: names.join(' & '), players: names, points: 0, wins: 0, played: 0, diff: 0, sitOuts: 0, isTeam: true };
+    });
+    session.rounds.slice(w.start).forEach(function (r) {
+      var on = {};
+      r.courts.forEach(function (c) {
+        var A = rows[courtTeam(c, 'a', of)], B = rows[courtTeam(c, 'b', of)];
+        if (A) on[A.team] = true; if (B) on[B.team] = true;
+        if (c.void || !c.w || !A || !B) return;
+        var sa = (c.sa || 0) * mult, sb = (c.sb || 0) * mult;
+        A.points += sa; B.points += sb; A.diff += sa - sb; B.diff += sb - sa; A.played++; B.played++;
+        if (c.w === 'a') A.wins++; else B.wins++;
+      });
+      if (r.courts.some(function (c) { return c.w; }) || roundComplete(r)) rows.forEach(function (x) { if (!on[x.team]) x.sitOuts++; });
+    });
+    return rankRows(rows.filter(function (x) { return x.players.length; }));
   }
 
   // ---- Night actions (each one changes the session object in place) -------------------------
@@ -1153,6 +1272,11 @@
     if (session.start) doc.start = session.start;        // when it began: decides "today" or "tonight" wherever the results are shown
     if (session.day) doc.day = session.day;              // ...unless the social says which word it wants
     if (multOf(session) > 1) doc.mult = multOf(session); // a double points night (the points saved here are already doubled)
+    var day = dayBoard(session);                          // a wheel day with the same partners all day: its table by team (the month stays per player)
+    if (day.length && day[0].isTeam) {
+      doc.teams = {};
+      day.forEach(function (r) { if (r.played) doc.teams[r.key] = { name: r.name, players: r.players, points: r.points, wins: r.wins, played: r.played, diff: r.diff }; });
+    }
     return doc;
   }
   function monthlyBoard(resultsBySession) {
@@ -1244,7 +1368,7 @@
     teamStats: teamStats, generateRound: generateRound,
     addTeam: addTeam, renameTeam: renameTeam, removeTeam: removeTeam, startNight: startNight, endNight: endNight, reopenNight: reopenNight,
     advance: advance, redrawRound: redrawRound, rewindTo: rewindTo, swapPlaces: swapPlaces,
-    isWheel: isWheel, wheelPlan: wheelPlan, wheelSpin: wheelSpin, wheelRelease: wheelRelease, wheelState: wheelState, wheelStandings: wheelStandings, roundSetTo: roundSetTo, roundRobin: roundRobin, setScore: setScore, setCourts: setCourts, isKingsCourt: isKingsCourt,
+    isWheel: isWheel, wheelPlan: wheelPlan, wheelSpin: wheelSpin, wheelRelease: wheelRelease, wheelShown: wheelShown, wheelNextPair: wheelNextPair, wheelTeamOf: wheelTeamOf, wheelSwap: wheelSwap, wheelJoin: wheelJoin, wheelNewTeam: wheelNewTeam, dayBoard: dayBoard, wheelState: wheelState, wheelStandings: wheelStandings, roundSetTo: roundSetTo, roundRobin: roundRobin, setScore: setScore, setCourts: setCourts, isKingsCourt: isKingsCourt,
     pendingPlayerScores: pendingPlayerScores, applyAllPlayerScores: applyAllPlayerScores, withPlayerScores: withPlayerScores, courtKey: courtKey, applyPlayerScores: applyPlayerScores,
     scoringEntities: scoringEntities, entityKey: entityKey, keyOf: keyOf, teamName: teamName,
     leaderboard: leaderboard, resultsDoc: resultsDoc, monthlyBoard: monthlyBoard,

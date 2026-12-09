@@ -564,11 +564,18 @@
   function wheelNext(s) {
     var state2 = E.wheelState(s), N = E.activeTeams(s).length, plan = E.wheelPlan(N);
     // after a spin the TV keeps the wheels and the pairs up until the organizer moves it on
-    if (s.wheel && s.wheel.hold && state2 === 'playing') return h('div', { class: 'panel wheelnext', id: 'wheelHold' }, [
-      h('h2', null, 'The pairs are on the TV'),
-      h('p', { class: 'sitlist', style: 'margin:0' }, 'The wheels stay on the screen so everyone can find their partner. When they have, send the TV on to the courts.'),
-      h('div', { class: 'row end', style: 'margin-top:10px' }, btn('Show the courts on the TV', 'gold', function () { commit(function (x) { E.wheelRelease(x); }); toast('The TV now shows the courts.'); render(); }, { id: 'showCourts' }))
-    ]);
+    if (s.wheel && s.wheel.hold && state2 === 'playing') {
+      var T = s.wheel.left.length, shown = E.wheelShown(s), more = shown < T;
+      return h('div', { class: 'panel wheelnext', id: 'wheelHold' }, [
+        h('h2', null, more ? 'Pair ' + shown + ' of ' + T + ' is on the TV' : 'The pairs are on the TV'),
+        h('p', { class: 'sitlist', style: 'margin:0' }, more ? 'The wheels stop on one pair at a time. Press for the next pair when everyone is ready to watch.'
+          : 'The wheels stay on the screen so everyone can find their partner. When they have, send the TV on to the courts.'),
+        h('div', { class: 'row end', style: 'margin-top:10px' }, [
+          more ? btn('Show the courts now', 'small', function () { commit(function (x) { E.wheelRelease(x); }); toast('The TV now shows the courts.'); render(); }, { id: 'showCourtsNow' }) : null,
+          more ? btn('Spin for pair ' + (shown + 1), 'gold', function () { commit(function (x) { E.wheelNextPair(x); }); render(); }, { id: 'nextPair' })
+            : btn('Show the courts on the TV', 'gold', function () { commit(function (x) { E.wheelRelease(x); }); toast('The TV now shows the courts.'); render(); }, { id: 'showCourts' })])
+      ]);
+    }
     if (state2 === 'spin') return h('div', { class: 'panel wheelnext', id: 'wheelNext' }, [
       h('h2', null, 'Time to spin the wheel'),
       h('p', { class: 'sitlist', style: 'margin:0' }, plan ? 'New partners for everyone. ' + N + ' players: ' + plan.text : 'The wheel needs at least four players.'),
@@ -583,13 +590,44 @@
     return null;
   }
   // The teams the wheel made, ranked: this is what decides who meets whom in the play-offs.
+  // "Change teams": tap two players to switch them, or two players without a team to make a new one, or a player
+  // without a team and then "Add here" to make a team of three. Nobody else's partner changes: no new spin.
+  function wheelPick(id) {
+    var x = state.session, p = state.ui.wpick;
+    if (!p || !x.teams[p] || x.teams[p].left) { state.ui.wpick = id; return render(); }
+    if (p === id) { state.ui.wpick = null; return render(); }
+    var both = E.wheelTeamOf(x, p) < 0 && E.wheelTeamOf(x, id) < 0, out = commit(function (y) { return both ? E.wheelNewTeam(y, p, id) : E.wheelSwap(y, p, id); });
+    state.ui.wpick = null;
+    toast(!out.ok ? out.error : both ? teamNameOf(p) + ' & ' + teamNameOf(id) + ' are a new team.'
+      : teamNameOf(p) + ' and ' + teamNameOf(id) + ' switched places' + (out.now ? '.' : ' from the next round (a score is already in on their court).'));
+    render();
+  }
+  function wheelEditor(s) {
+    var w = s.wheel, here = function (id) { return s.teams[id] && !s.teams[id].left; }, pick = state.ui.wpick;
+    var chip = function (id) { return btn(teamNameOf(id), 'small' + (pick === id ? ' on' : ''), function () { wheelPick(id); }, { 'data-wpick': id }); };
+    var loose = E.activeTeams(s).map(function (t) { return t.id; }).filter(function (id) { return E.wheelTeamOf(s, id) < 0; });
+    var pickLoose = pick && loose.indexOf(pick) >= 0;
+    return h('div', { class: 'stack', style: 'gap:8px', id: 'wheelEdit' }, [
+      h('p', { class: 'hint', style: 'margin:0' }, pick ? 'Now tap who ' + teamNameOf(pick) + ' switches with' + (pickLoose ? (loose.length > 1 ? ', another player without a team to make a new team,' : '') + ' or “Add here” to join a team as its third player.' : '.') + ' Tap the same name again to cancel.'
+        : 'Tap a player, then the player to switch with. Nobody else’s partner changes and the wheel does not spin again.'),
+      h('div', { class: 'stack', style: 'gap:6px' }, w.teams.map(function (t, i) {
+        var ins = t.filter(here);
+        return h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' }, [h('b', { style: 'min-width:1.6em' }, String(i + 1))].concat(ins.map(chip))
+          .concat(pickLoose && ins.length < 3 ? [btn('Add here', 'small gold', function () { var out = commit(function (y) { return E.wheelJoin(y, pick, i); }); toast(out.ok ? teamNameOf(pick) + (out.full ? ' is the new partner of ' : ' joins ') + ins.map(teamNameOf).join(' & ') + (out.full ? '.' : ': the three take turns resting.') : out.error); state.ui.wpick = null; render(); }, { 'data-join': i })] : []));
+      })),
+      loose.length ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' }, [h('span', { class: 'hint', style: 'margin:0' }, (w.sit || []).length && !w.sit.some(function (id) { return loose.indexOf(id) < 0; }) && loose.every(function (id) { return w.sit.indexOf(id) >= 0; }) ? 'Sitting out:' : 'Without a team:')].concat(loose.map(chip))) : null,
+      h('div', { class: 'row end' }, btn('Done', 'small', function () { state.ui.wedit = false; state.ui.wpick = null; render(); }, { id: 'wheelEditDone' }))
+    ]);
+  }
   function poolPanel(s) {
     var w = s.wheel, rows = w ? E.wheelStandings(s) : [];
     if (!rows.length) return null;
     var nm = function (row) { return row.players.filter(function (id) { return s.teams[id] && !s.teams[id].left; }).map(teamNameOf).join(' & ') || '(left)'; };
+    var editing = !!state.ui.wedit && s.status === 'live';
     return h('div', { class: 'panel', id: 'poolTable' }, [
-      h('h2', null, ['Teams', h('small', null, w.respin ? 'until the next spin' : 'ranked by matches won, then games')]),
-      h('table', { class: 'board pooltable' }, [
+      h('h2', null, ['Teams', h('small', null, w.respin ? 'until the next spin' : 'ranked by matches won, then games'),
+        s.status === 'live' && !editing ? btn('Change teams', 'small', function () { state.ui.wedit = true; state.ui.wpick = null; render(); }, { id: 'wheelEditOpen', style: 'margin-left:auto' }) : null]),
+      editing ? wheelEditor(s) : h('table', { class: 'board pooltable' }, [
         h('thead', null, h('tr', null, [h('th', null, ''), h('th', null, 'Pair'), h('th', null, 'Won'), h('th', null, 'Lost'), h('th', null, 'Games')])),
         h('tbody', null, rows.map(function (r) {
           return h('tr', null, [h('td', null, String(r.rank)), h('td', { class: 'pair' }, nm(r)), h('td', { class: 'num' }, String(r.won)), h('td', { class: 'num' }, String(r.lost)), h('td', { class: 'num' }, r.gf + '–' + r.ga)]);
@@ -963,11 +1001,11 @@
   }
 
   function boardPanel(s, title) {
-    var rows = E.leaderboard(s);
+    var rows = E.dayBoard(s), teams = !!rows.length && !!rows[0].isTeam;
     return h('div', { class: 'panel' }, [
       h('h2', null, [title, h('small', null, E.multOf(s) > 1 ? 'double points: 2 for every game won' : 'a point for every game won')]),
       rows.length ? h('table', { class: 'board' }, [
-        h('thead', null, h('tr', null, [h('th', null, ''), h('th', null, s.scoring === 'player' ? 'Player' : 'Team'), h('th', null, 'Played'), h('th', null, 'Won'), h('th', null, 'Sat'), h('th', null, 'Points')])),
+        h('thead', null, h('tr', null, [h('th', null, ''), h('th', null, s.scoring === 'player' && !teams ? 'Player' : 'Team'), h('th', null, 'Played'), h('th', null, 'Won'), h('th', null, 'Sat'), h('th', null, 'Points')])),
         h('tbody', null, rows.map(function (r) {
           return h('tr', null, [h('td', null, String(r.rank)), h('td', null, r.name), h('td', { class: 'num' }, String(r.played)), h('td', { class: 'num' }, String(r.wins)), h('td', { class: 'num' }, String(r.sitOuts)), h('td', { class: 'pts num' }, String(r.points))]);
         }))

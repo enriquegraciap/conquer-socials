@@ -70,9 +70,21 @@ const NAMES = ['Ana Lopez', 'Bea Ruiz', 'Carla Diaz', 'Dani Mora', 'Elena Gil', 
   let s = await session(id);
   const teams = list(s.wheel.teams).map(list), nameOf = pid => s.teams[pid].name, pairName = t => t.map(nameOf).join(' & ');
   assert.equal(teams.length, 4);
-  await tv.waitForSelector('.wheelshow[data-shown="2"]', { timeout: 15000 });
-  await tv.screenshot({ path: SHOTS + 'wheel-tv-spin.png' });
+  // the wheels stop on the first pair and wait: the organizer presses for each next pair
+  await tv.waitForSelector('.wheelshow[data-shown="1"]', { timeout: 15000 });
+  await tv.waitForTimeout(4000);
+  assert.equal(await tv.getAttribute('.wheelshow', 'data-shown'), '1', 'no second pair without a press');
+  assert.equal(await tv.locator('.wheelshow.all').count(), 0);
+  await admin.waitForSelector('#nextPair');
+  assert.match(await admin.textContent('#wheelHold h2'), /Pair 1 of 4/);
+  for (let p = 2; p <= 4; p++) {
+    await admin.click('#nextPair');
+    await tv.waitForSelector('.wheelshow[data-shown="' + p + '"]', { timeout: 15000 });
+    if (p === 2) await tv.screenshot({ path: SHOTS + 'wheel-tv-spin.png' });
+  }
   await tv.waitForSelector('.wheelshow.all', { timeout: 30000 });
+  assert.equal(await admin.locator('#nextPair').count(), 0);
+  await admin.waitForSelector('#showCourts');
   assert.deepEqual(await tv.locator('.wpair').allTextContents(), teams.map(pairName), 'the TV draws the pairs the organizer’s device made');
   // each wheel stopped with the last pair's names under its pointers
   const under = await tv.evaluate(() => [...document.querySelectorAll('.wbox')].map(box => {
@@ -91,6 +103,23 @@ const NAMES = ['Ana Lopez', 'Bea Ruiz', 'Carla Diaz', 'Dani Mora', 'Elena Gil', 
   await tv.waitForTimeout(2500);
   assert.equal(await tv.locator('.wheelshow.all:not(.out)').count(), 1);
   await admin.screenshot({ path: SHOTS + 'wheel-admin-hold.png' });
+  // change the teams by hand, no new spin: two players switch, the TV draws the pairs again; then switch them back
+  const a0 = teams[0][0], b1 = teams[1][1];
+  await admin.click('#wheelEditOpen');
+  await admin.click(`[data-wpick="${a0}"]`); await admin.click(`[data-wpick="${b1}"]`);
+  await admin.waitForSelector('text=switched places');
+  for (let i = 0; i < 40 && list(list((await session(id)).wheel.teams)[0])[0] !== b1; i++) await admin.waitForTimeout(100);
+  let sw = await session(id);
+  assert.equal(sw.wheel.spin, 1, 'no new spin');
+  assert.deepEqual(list(sw.wheel.teams).map(list), [[b1, teams[0][1]], [teams[1][0], a0], teams[2], teams[3]]);
+  await tv.waitForFunction(t => [...document.querySelectorAll('.wpair')].map(e => e.textContent)[0] === t, nameOf(b1) + ' & ' + nameOf(teams[0][1]), { timeout: 10000 });
+  await admin.screenshot({ path: SHOTS + 'wheel-admin-edit.png', fullPage: true });
+  await admin.click(`[data-wpick="${a0}"]`); await admin.click(`[data-wpick="${b1}"]`);
+  for (let i = 0; i < 40 && list(list((await session(id)).wheel.teams)[0])[0] !== a0; i++) await admin.waitForTimeout(100);
+  await admin.click('#wheelEditDone');
+  sw = await session(id);
+  assert.deepEqual(list(sw.wheel.teams).map(list), teams, 'switched back');
+  await tv.waitForFunction(t => [...document.querySelectorAll('.wpair')].map(e => e.textContent)[0] === t, pairName(teams[0]), { timeout: 10000 });
   await release();
   assert.equal(await admin.locator('#wheelHold').count(), 0);
   assert.equal((await tv.textContent('.tvhead .round')).trim(), 'Pool round 1 of 3');
@@ -164,8 +193,14 @@ const NAMES = ['Ana Lopez', 'Bea Ruiz', 'Carla Diaz', 'Dani Mora', 'Elena Gil', 
   s = await session(id);
   let games = 0;
   list(s.rounds).forEach(r => list(r.courts).forEach(c => { games += 2 * (c.sa + c.sb); }));
+  // partners all day: today's table is one line per team (each game is a point for the team); the month stays per player
   const points = (await tv.locator('.tvboard >> nth=0 >> .tvrow .pt').allTextContents()).reduce((a, x) => a + Number(x), 0);
-  assert.equal(points, games, 'every game is a point for both players of the pair');
+  assert.equal(points, games / 2, 'every game is a point for the pair');
+  assert.equal(await tv.locator('.tvboard >> nth=0 >> .tvrow').count(), 4, 'four teams on today’s table');
+  assert.match(await tv.textContent('.tvboard >> nth=0 >> h2'), /4 teams/);
+  const month = (await tv.locator('.tvboard >> nth=1 >> .tvrow .pt').allTextContents()).reduce((a, x) => a + Number(x), 0);
+  assert.equal(month, games, 'the month: every game is a point for both players');
+  assert.equal(await admin.locator('.board:not(.pooltable) tbody tr').count(), 4, 'the admin’s table too');
   await admin.screenshot({ path: SHOTS + 'wheel-admin-done.png', fullPage: true });
   await admin.click('#endDay'); await admin.click('#modalOk');
   await admin.waitForSelector('text=Night ended');
@@ -182,6 +217,7 @@ const NAMES = ['Ana Lopez', 'Bea Ruiz', 'Carla Diaz', 'Dani Mora', 'Elena Gil', 
   await tv.waitForSelector('text=5 players checked in');
   await admin.click('#startNight');
   await tv.waitForSelector('.wheelshow[data-spin="1"][data-teams="2"]', { timeout: 8000 });
+  await admin.click('#nextPair');
   await tv.waitForSelector('.wheelshow.all', { timeout: 20000 });
   assert.match(await tv.textContent('.wextra'), new RegExp('Sitting out: ' + five[4]));
   await release();
@@ -201,8 +237,8 @@ const NAMES = ['Ana Lopez', 'Bea Ruiz', 'Carla Diaz', 'Dani Mora', 'Elena Gil', 
   assert.equal(list(s.wheel.sit).length, 1);
   assert.notEqual(s.teams[list(s.wheel.sit)[0]].name, five[4], 'somebody else sits after the second spin');
   assert.equal(list(s.rounds).length, 3);
-  // forgotten the button? the first score sends the TV on to the courts as well
-  await tv.waitForSelector('.wheelshow.all', { timeout: 20000 });
+  // forgotten the button? the first score sends the TV on to the courts as well (here before the second pair)
+  await tv.waitForSelector('.wheelshow[data-shown="1"]', { timeout: 20000 });
   await score(7, 6, 1);
   await showOver();
   // a sixth player arrives: she waits for the next spin

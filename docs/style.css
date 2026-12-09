@@ -992,3 +992,6 @@ body.board #app { max-width: 640px; margin: 0 auto; padding: 0 0 calc(28px + env
 .bd-msg { padding: 60px 20px; text-align: center; }
 .bd-msg h1 { font-family: var(--display); text-transform: uppercase; letter-spacing: .05em; }
 .bd-tab:focus-visible, .bd-share:focus-visible, .bd-link:focus-visible, .bd-list button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* Wheel day: changing the teams by hand (admin) */
+#poolTable h2 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#wheelEdit .btn.small.on { background: var(--court); border-color: var(--court); color: #fff; }

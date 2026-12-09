@@ -884,6 +884,8 @@
       if (spinKey && spinKey !== st.spinKey && st.lastSession === s.id) st.spinShow = true;
       else if (held && !ws.el) st.spinShow = 'still';        // a TV switched on while the pairs are up: show them, without the spin
       else if (!held && ws.el && ws.key === spinKey) wheelLeave();      // the organizer has sent the TV on to the courts
+      else if (held && ws.el && ws.key === spinKey && ws.ed !== (s.wheel.ed || 0)) st.spinShow = 'still';   // the teams were changed by hand: draw them again
+      else if (held && ws.el && ws.key === spinKey && ws.more && E.wheelShown(s) > ws.queued) ws.more(E.wheelShown(s));   // the organizer asked for the next pair
       st.spinKey = spinKey;
       st.announceText = INTRO_WORDS[r.stage] ? INTRO_WORDS[r.stage] : [r.stage === 'set' ? 'Set' : s.wheel && s.wheel.respin ? 'Round' : 'Pool round', String(r.n - (s.wheel ? s.wheel.start : 0))];
     } else st.announceText = null;
@@ -936,7 +938,7 @@
       ])]);
   }
   function endedLeft(s) {
-    var rows = E.leaderboard(s).slice(0, 5);
+    var rows = E.dayBoard(s).slice(0, 5);
     return h('div', 'tvleft', [head('Final standings', false),
       h('div', 'tvbig', h('div', 'podium', rows.map(function (r) { return h('div', null, [h('span', null, ordinal(r.rank)), h('span', 'nm', r.name), h('span', 'num', r.points + ' pts')]); }))),
       h('div', 'tvsit', [h('div', 'lab', 'Thank you'), h('div', 'names', 'See you next week.')])]);
@@ -944,7 +946,7 @@
   function ordinal(n) { var v = n % 100, s = ['th', 'st', 'nd', 'rd']; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
   function rightSide(s) {
-    var tonight = s && !s.discarded ? E.leaderboard(s) : [];
+    var tonight = s && !s.discarded ? E.dayBoard(s) : [];
     var monthDocs = {};
     Object.keys(st.month || {}).forEach(function (k) { monthDocs[k] = st.month[k]; });
     var table = E.tableOf(st.series[st.seriesId]), whole = !!table && st.monthWhole;
@@ -953,13 +955,13 @@
     if (whole && table.present && s && !s.discarded) month = E.tableHere(month, E.sessionKeys(s), table.others);   // ...or only whoever is on tonight's list
     var nights = Object.keys(monthDocs).filter(function (k) { return monthDocs[k] && !monthDocs[k].brought && monthDocs[k].entries && Object.keys(monthDocs[k].entries).length; }).length;
     var mName = whole && table.name ? table.name : MONTHS[Number((st.monthKey || '2000-01').slice(5, 7)) - 1];
-    var unit = s && s.scoring === 'player' ? 'players' : 'teams';
+    var unit = s && s.scoring === 'player' ? 'players' : 'teams', tunit = tonight.length && tonight[0].isTeam ? 'teams' : unit;   // a wheel day with partners all day: teams today, players for the month
     // a daytime social: "today", "2 days" (by when it started; before the start, by the clock)
     var byDay = s && !s.discarded ? E.isDaytime(s, s.status === 'setup' ? new Date() : null) : E.isDaytime(null, new Date());
     // a long series table under it: tonight's list goes in two columns sooner, so the letters of both stay large
     var crowded = Math.min(month.length, monthRows) > 16;
     return h('div', 'tvright', [
-      board(byDay ? 'Today' : 'Tonight', tonight.length ? tonight.length + ' ' + unit : '', tonight, tonight.length, 'Waiting for ' + unit, crowded ? 8 : 0),
+      board(byDay ? 'Today' : 'Tonight', tonight.length ? tonight.length + ' ' + tunit : '', tonight, tonight.length, 'Waiting for ' + tunit, crowded ? 8 : 0),
       board(mName, whole ? (month.length ? month.length + ' ' + unit : '') : nights ? nights + (byDay ? (nights === 1 ? ' day' : ' days') : (nights === 1 ? ' night' : ' nights')) : '', month.slice(0, monthRows), Math.min(month.length, monthRows), whole ? 'No results yet' : 'No results yet this month')
     ]);
   }
@@ -1333,7 +1335,7 @@
       h('div', 'wsub', w.spin > 1 ? 'New partners!' : 'Who plays with whom?'),
       h('div', 'wstage', [h('div', 'wbox l', [rotL, h('i', 'wptr')]), h('div', 'wmid', now), h('div', 'wbox r', [rotR, h('i', 'wptr')])]),
       pairs, extra]);
-    ws.key = s.id + ':' + w.spin;
+    ws.key = s.id + ':' + w.spin; ws.ed = w.ed || 0; ws.more = null;
     ws.el.setAttribute('data-spin', String(w.spin));
     ws.el.setAttribute('data-teams', String(T));
     document.body.appendChild(ws.el);
@@ -1353,15 +1355,26 @@
       // an organizer's device that does not hold the screen (or has already let go): move on by itself
       ws.timers.push(setTimeout(function () { if (!holding()) wheelLeave(); }, hold));
     };
+    // The wheels stop on one pair each time the organizer presses for the next one (session.wheel.shown).
+    var upto = E.wheelShown(s);
+    ws.queued = upto;
     if (calm || still) {
-      for (var k = 0; k < T; k++) reveal(k);
+      for (var k = 0; k < upto; k++) reveal(k);
       rotL.style.transitionDuration = rotR.style.transitionDuration = '0ms';
-      rotL.style.transform = 'rotate(' + (-onL.indexOf(w.left[T - 1]) * step) + 'deg)'; rotR.style.transform = 'rotate(' + (-onR.indexOf(w.right[T - 1]) * step) + 'deg)';
-      return finish(still ? 600 : 7000);
+      rotL.style.transform = 'rotate(' + (-onL.indexOf(w.left[upto - 1]) * step) + 'deg)'; rotR.style.transform = 'rotate(' + (-onR.indexOf(w.right[upto - 1]) * step) + 'deg)';
+      if (upto >= T) return finish(still ? 600 : 7000);
+      ws.more = function (n) {
+        n = Math.min(n, T);
+        for (var k = ws.queued; k < n; k++) reveal(k);
+        rotL.style.transform = 'rotate(' + (-onL.indexOf(w.left[n - 1]) * step) + 'deg)'; rotR.style.transform = 'rotate(' + (-onR.indexOf(w.right[n - 1]) * step) + 'deg)';
+        ws.queued = n;
+        if (n >= T) finish(still ? 600 : 7000);
+      };
+      return;
     }
-    var quick = T > 5, first = 3200, spin = quick ? 1400 : 1800, hold = quick ? 900 : 1200, a = 0, b = 0, t = 500;
+    var first = 3200, spin = 2600, hold = 1200, a = -onL.indexOf(w.left[0]) * step, b = -onR.indexOf(w.right[0]) * step, t = 500, free = 0;
     var go = function (i) {
-      var dur = i === 0 ? first : spin, turns = i === 0 ? 4 : 1, baseL = -onL.indexOf(w.left[i]) * step, baseR = -onR.indexOf(w.right[i]) * step;
+      var dur = i === 0 ? first : spin, turns = i === 0 ? 4 : 2, baseL = -onL.indexOf(w.left[i]) * step, baseR = -onR.indexOf(w.right[i]) * step;
       a = baseL + 360 * Math.ceil((a + turns * 360 - baseL) / 360);           // the left wheel turns clockwise, the right one the other way
       b = baseR + 360 * Math.floor((b - turns * 360 - baseR) / 360);
       rotL.style.transitionDuration = rotR.style.transitionDuration = dur + 'ms';
@@ -1369,11 +1382,19 @@
       now.classList.remove('pop');
       ws.timers.push(setTimeout(function () { reveal(i); }, dur + 60));
     };
-    for (var p = 0; p < T; p++) (function (p) {
-      ws.timers.push(setTimeout(function () { go(p); }, t));
-      t += (p === 0 ? first : spin) + hold;
-    })(p);
-    ws.timers.push(setTimeout(function () { finish(4200); }, t));
+    // queue pairs from..n-1 after whatever is still turning; the last pair of the spin ends the show
+    var queue = function (from, n) {
+      var now = Date.now(), at = Math.max(t, free - now);
+      for (var p = from; p < n; p++) (function (p) {
+        ws.timers.push(setTimeout(function () { go(p); }, at));
+        at += (p === 0 ? first : spin) + hold;
+      })(p);
+      free = now + at; t = 0;
+      if (n >= T) ws.timers.push(setTimeout(function () { finish(4200); }, at));
+    };
+    a = 0; b = 0;
+    queue(0, upto);
+    ws.more = function (n) { n = Math.min(n, T); if (n <= ws.queued) return; queue(ws.queued, n); ws.queued = n; };
   }
 
   // ---------------------------------------------------------------- the dancing crown

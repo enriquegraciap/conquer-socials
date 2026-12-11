@@ -235,7 +235,9 @@
       h('div', { class: 'row' }, boards.map(function (b) {
         return h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: S.asset('tv/') + '?t=' + encodeURIComponent(b.id) + (/[?&]db=/.test(location.search) ? '&db=' + encodeURIComponent(new URLSearchParams(location.search).get('db')) : ''),
           style: 'display:inline-flex;align-items:center;text-decoration:none;color:inherit' }, 'See ' + b.name);
-      }))
+      })),
+      h('p', { class: 'hint', id: 'tpublic', style: 'margin:12px 0 0' }, ['Players\u2019 page (divisions, draws, order of play and results): ',
+        h('a', { href: S.link('tournament'), target: '_blank', rel: 'noopener' }, S.link('tournament').replace(/^https?:\/\//, ''))])
     ]);
   }
   function shortOf(full) { return full.split('/').map(function (p) { var w = p.trim().split(/\s+/); return w[w.length - 1]; }).join(' / '); }

@@ -2,7 +2,7 @@
  * Shows the socials app inside a page on another site (for example go.playcnqr.com/socials), so that the
  * address people see is that site's. Put one line on that page:
  *     <script src="https://.../conquer-socials/wrap.js"></script>
- * The page's address chooses what is shown:   (nothing) = admin,   ?v=tv = TV screen,   ?v=p = players' phones,   ?v=flyers = club flyers,   ?v=learn = intro to padel,   ?v=board = a social's leaderboard to share.
+ * The page's address chooses what is shown:   (nothing) = admin,   ?v=tv = TV screen,   ?v=p = players' phones,   ?v=flyers = club flyers,   ?v=learn = intro to padel,   ?v=board = a social's leaderboard to share,   ?v=tournament = the tournament's divisions, draws and order of play.
  * ?c=<club> shows another club's pages from the same page (?c=tempe), so every club has a short address.
  * ?<four characters> (for example ?k9f3) is the short link of one social's leaderboard, as texted to players: the code
  * is worked out from the club and the social's id (shortCode), and found again here among the clubs' socials.
@@ -47,7 +47,7 @@
     frame.title = 'Conquer Padel socials';
     frame.setAttribute('allow', 'fullscreen; screen-wake-lock; microphone; web-share; clipboard-write');
     frame.setAttribute('allowfullscreen', '');
-    frame.src = app + club + (v === 'tv' ? 'tv/' : v === 'p' ? 'p/' : v === 'flyers' ? 'flyers/' : v === 'learn' ? 'learn/' : v === 'board' ? 'board/' : '') + (qs ? '?' + qs : '') + hash;
+    frame.src = app + club + (v === 'tv' ? 'tv/' : v === 'p' ? 'p/' : v === 'flyers' ? 'flyers/' : v === 'learn' ? 'learn/' : v === 'board' ? 'board/' : v === 'tournament' ? 't/' : '') + (qs ? '?' + qs : '') + hash;
     window.addEventListener('message', function (e) {
       var d = e.data;
       if (!appOrigin || e.origin !== appOrigin || e.source !== frame.contentWindow || !d || d.cqSocials !== 'key') return;
@@ -57,7 +57,7 @@
     document.body.appendChild(frame);
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
-    document.title = v === 'tv' ? 'Conquer Padel socials TV' : v === 'p' ? 'Enter your score' : v === 'learn' ? 'Intro to padel · Conquer Padel Club' : v === 'board' ? 'Leaderboard · Conquer Padel Club' : 'Conquer Padel socials';
+    document.title = v === 'tv' ? 'Conquer Padel socials TV' : v === 'p' ? 'Enter your score' : v === 'learn' ? 'Intro to padel · Conquer Padel Club' : v === 'board' ? 'Leaderboard · Conquer Padel Club' : v === 'tournament' ? 'Tournament · Conquer Padel Club' : 'Conquer Padel socials';
   }
   if (document.body) go(); else document.addEventListener('DOMContentLoaded', function () { go(); });
 })();

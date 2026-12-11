@@ -49,10 +49,11 @@
     if (viaPublic && kind === 'flyers') parts.push('v=flyers');
     if (viaPublic && kind === 'learn') parts.push('v=learn');
     if (viaPublic && kind === 'board') parts.push('v=board');
+    if (viaPublic && kind === 'tournament') parts.push('v=tournament');
     Object.keys(query || {}).forEach(function (k) { parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(query[k])); });
     var qs = parts.length ? '?' + parts.join('&') : '';
     if (viaPublic) return pub.indexOf('?') >= 0 ? pub + (qs ? '&' + qs.slice(1) : '') : pub + qs;      // (a club's address may carry ?c=<club> already)
-    return home + clubDir + (kind === 'tv' ? 'tv/' : kind === 'player' ? 'p/' : kind === 'flyers' ? 'flyers/' : kind === 'learn' ? 'learn/' : kind === 'board' ? 'board/' : '') + qs;
+    return home + clubDir + (kind === 'tv' ? 'tv/' : kind === 'player' ? 'p/' : kind === 'flyers' ? 'flyers/' : kind === 'learn' ? 'learn/' : kind === 'board' ? 'board/' : kind === 'tournament' ? 't/' : '') + qs;
   }
 
   function request(method, path, body) {

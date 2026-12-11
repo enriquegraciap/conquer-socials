@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The short link of the 2026 Christmas Tournament: the club's short address sends people here.
+  Text and WhatsApp previews read the title and the picture below; a person is sent on to the tournament page at the
+  club's own address (config.js: publicURL, with ?v=tournament), so that is the address they see.
+-->
+<title>2026 Christmas Tournament · Conquer Padel Club</title>
+<meta name="description" content="Draws, order of play and live results. Saturday, December 12 at Conquer Padel Club.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Conquer Padel Club">
+<meta property="og:title" content="2026 Christmas Tournament · Conquer Padel Club">
+<meta property="og:description" content="Draws, order of play and live results. Saturday, December 12.">
+<meta property="og:image" content="https://enriquegraciap.github.io/conquer-socials/xmas/share.jpg">
+<meta property="og:image:secure_url" content="https://enriquegraciap.github.io/conquer-socials/xmas/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="2026 Christmas Tournament, Saturday, December 12, Conquer Padel Club">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="2026 Christmas Tournament · Conquer Padel Club">
+<meta name="twitter:description" content="Draws, order of play and live results. Saturday, December 12.">
+<meta name="twitter:image" content="https://enriquegraciap.github.io/conquer-socials/xmas/share.jpg">
+<meta name="theme-color" content="#0f4a2e">
+<link rel="icon" href="../icon-180.png">
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; box-sizing: border-box;
+    background: #0f4a2e; color: #fff; font: 600 18px/1.4 Arial, sans-serif; text-align: center; }
+  img { width: min(560px, 100%); height: auto; border-radius: 12px; }
+  a { color: #fff; }
+</style>
+</head>
+<body>
+<img src="share.jpg" alt="2026 Christmas Tournament, Saturday, December 12, Conquer Padel Club" width="1200" height="630">
+<a id="go" href="../t/">Open the draws and the order of play</a>
+<script src="../config.js"></script>
+<script>
+(function () {
+  var pub = String((window.SOCIALS_CONFIG || {}).publicURL || '').replace(/\/+$/, ''), q = new URLSearchParams(location.search);
+  var to = q.get('to') || (pub ? pub + '?v=tournament' : '../t/');                 // (?to=: for the tests)
+  if (q.get('d')) to += (to.indexOf('?') >= 0 ? '&' : '?') + 'd=' + encodeURIComponent(q.get('d'));
+  document.getElementById('go').href = to;
+  // link previews (text messages, WhatsApp, Facebook...) read this page as it is; everyone else goes on
+  if (/bot|crawl|spider|preview|facebookexternalhit|facebot|whatsapp|telegram|slack|discord|linkedin|pinterest|embedly|skype/i.test(navigator.userAgent) || q.get('stay')) return;
+  location.replace(to);
+})();
+</script>
+</body>
+</html>

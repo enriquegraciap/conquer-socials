@@ -107,6 +107,23 @@ const head = { name: 'Test Cup', on: true, boards: [{ id: 'm', name: 'Men' }] };
   const d = await page(BASE + '/tourney/?db=' + DB + '#k=test-key');
   await d.waitForSelector('#tpublic a');
   assert.ok(/\/t\/\?db=/.test(await d.locator('#tpublic a').getAttribute('href')), 'the director\'s page links to it');
+
+  // the short link: previews read its title and picture as they are; a person is sent on to the tournament page
+  const fs = require('fs'), path = require('path'), land = fs.readFileSync(path.join(__dirname, '..', 'docs', 'xmas', 'index.html'), 'utf8');
+  const og = n => (new RegExp('<meta property="og:' + n + '" content="([^"]*)"').exec(land) || [])[1] || '';
+  assert.ok(og('title') && og('description'), 'a title and a line for the preview');
+  assert.ok(/^https:\/\/.+\/xmas\/share\.jpg$/.test(og('image')), 'the picture has a whole https address');
+  const pic = fs.statSync(path.join(__dirname, '..', 'docs', 'xmas', 'share.jpg')).size;
+  assert.ok(pic > 10000 && pic < 300000, 'the picture is small enough for WhatsApp (' + pic + ' bytes)');
+  const bot = await (await browser.newContext({ userAgent: 'WhatsApp/2.23.20.0 A' })).newPage();
+  await bot.goto(BASE + '/xmas/?to=' + encodeURIComponent(BASE + '/t/?db=' + DB));
+  await bot.waitForTimeout(600);
+  assert.ok(/\/xmas\//.test(bot.url()), 'a preview stays on the short link\'s page');
+  assert.ok(await bot.locator('img').evaluate(i => i.complete && i.naturalWidth === 1200), 'and the picture loads');
+  const person = await page(BASE + '/xmas/?to=' + encodeURIComponent(BASE + '/t/?db=' + DB));
+  await person.waitForSelector('.tp-divs');
+  assert.ok(/\/t\/\?db=/.test(person.url()), 'a person lands on the tournament page');
+  step('the short link shows a title and picture to previews, and sends people on to the page');
   assert.deepEqual(errors, [], 'no page errors');
   await browser.close();
   console.log('e2e-tpub: ok');

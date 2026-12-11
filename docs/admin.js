@@ -51,7 +51,9 @@
     toastTimer = setTimeout(function () { state.ui.toast = ''; render(); }, 4500);
   }
   var FLYERS = '@flyers', SPECIAL = '@special';     // a TV can show one of the two flyer slideshows instead of a social
-  function showName(id) { return id === FLYERS ? 'the club flyers' : id === SPECIAL ? 'the special event flyers' : (state.series[id] || {}).name || 'that social'; }
+  var TOUR = '@t:';                                 // "@t:<board>": one board of the tournament day (tourney.js)
+  function tourBoards() { return state.tour && state.tour.on ? (state.tour.boards || []) : []; }
+  function showName(id) { var tb = tourBoards().filter(function (b) { return TOUR + b.id === id; })[0]; return tb ? 'the ' + tb.name + ' tournament board' : id === FLYERS ? 'the club flyers' : id === SPECIAL ? 'the special event flyers' : (state.series[id] || {}).name || 'that social'; }
   function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'event'; }
   function teamNameOf(id) { var t = state.session.teams[id]; return t ? t.name : '(removed)'; }
   function sideNameOf(c, side) { return E.sideName(state.session, c, side); }      // a team, or the two players paired for that round
@@ -302,6 +304,7 @@
 
   // ---- TVs: which event each paired screen shows
   function loadScreens() {
+    S.get('pub/tourney/head').then(function (head) { state.tour = head || null; render(); }).catch(function () { /* optional */ });
     return S.get('pub/screens').then(function (all) { state.screens = all || {}; render(); }).catch(function () { /* optional */ });
   }
   function saveScreen(code, patch, done) {
@@ -371,6 +374,12 @@
         });
     };
     return h('div', { class: 'wrap' }, [
+      tourBoards().length ? h('div', { class: 'panel', id: 'tourPanel' }, [
+        h('h2', null, [state.tour.name || 'Tournament', h('small', null, 'draws, order of play and results')]),
+        h('p', { class: 'hint', style: 'margin:0 0 10px' }, 'Type each match’s score on the scoring page. The TVs show a board per division: choose it on the TV’s main menu, or under TVs below.'),
+        h('a', { class: 'btn primary', id: 'openTourney', href: S.asset('tourney/') + location.search + (S.getKey() ? '#k=' + encodeURIComponent(S.getKey()) : ''),
+          style: 'display:inline-flex;align-items:center;text-decoration:none' }, 'Open tournament scoring')
+      ]) : null,
       ids.length ? h('div', { class: 'panel' }, [
         h('h2', null, 'Your events'),
         h('div', { class: 'serieslist' }, ids.map(function (id) {
@@ -422,7 +431,9 @@
   function tvsPanel(ids) {
     var codes = Object.keys(state.screens).sort();
     var options = function (selected) {
-      return [h('option', { value: '' }, 'Choose…')].concat(ids.map(function (id) {
+      return [h('option', { value: '' }, 'Choose…')].concat(tourBoards().map(function (b) {
+        return h('option', { value: TOUR + b.id, selected: TOUR + b.id === selected }, 'Tournament: ' + b.name);
+      })).concat(ids.map(function (id) {
         return h('option', { value: id, selected: id === selected }, state.series[id].name);
       })).concat([h('option', { value: FLYERS, selected: selected === FLYERS }, 'Club flyers'), h('option', { value: SPECIAL, selected: selected === SPECIAL }, 'Special event flyers')]);
     };

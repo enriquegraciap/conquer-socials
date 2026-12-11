@@ -19,6 +19,8 @@
   var CROWN = '\uD83D\uDC51';   // beside the winning team: after the name on the left side, before it on the right side
   var MEDALS = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];   // gold, silver, bronze
   var FLYERS = '@flyers', SPECIAL = '@special', MENU = '@menu', INTRO = '@intro';      // what a TV can show that is not a social
+  var TOUR = '@t:', TT = window.Tourney;                    // "@t:<board>": one board of the tournament (tourney.js)
+  function isTour(x) { return !!TT && typeof x === 'string' && x.indexOf(TOUR) === 0; }
   var I = window.Intro;                                    // the "Intro to padel" slides (intro.js)
   var hasIntro = !!I && S.club.intro;
   function isFly(x) { return x === FLYERS || x === SPECIAL; }
@@ -62,7 +64,7 @@
     return;
   }
 
-  var fixed = q0.get('intro') && hasIntro ? INTRO : q0.get('flyers') === 'special' ? SPECIAL : q0.get('flyers') ? FLYERS : q0.get('s');
+  var fixed = q0.get('t') && TT ? TOUR + q0.get('t') : q0.get('intro') && hasIntro ? INTRO : q0.get('flyers') === 'special' ? SPECIAL : q0.get('flyers') ? FLYERS : q0.get('s');
 
   var st = { id: tvId(), mode: 'boot', series: {}, seriesId: null, seriesName: '', rev: null, ping: 0, session: null, pending: {},
     month: null, monthKey: null, busy: false, lastOk: 0, lastRound: 0, shown: false, ticks: 0, pendingSince: 0, menuShown: '',
@@ -153,16 +155,21 @@
     S.get('pub/series').then(function (list) {
       st.series = list || {};
       st.lastOk = Date.now();
+      return TT ? S.get('pub/tourney/head').catch(function () { return null; }) : null;
+    }).then(function (head) {
+      st.tour = head && head.on ? head : null;
       return fixed ? null : screens();
     }).then(function (scr) {
       st.busy = false;
       takeScreens(scr);
       var ids = Object.keys(st.series), choice = S.pref('tvShow') || '';
-      var want = fixed && (isFly(fixed) || fixed === INTRO || st.series[fixed]) ? fixed
-        : isFly(choice) || (choice === INTRO && hasIntro) ? choice
+      var tourOk = isTour(choice) && !!st.tour && (st.tour.boards || []).some(function (b) { return TOUR + b.id === choice; });
+      var want = fixed && (isFly(fixed) || fixed === INTRO || isTour(fixed) || st.series[fixed]) ? fixed
+        : isFly(choice) || (choice === INTRO && hasIntro) || tourOk ? choice
         : choice && choice !== MENU && st.series[choice] ? choice
         : choice !== MENU && ids.length === 1 ? ids[0] : null;
       if (want === INTRO) { if (st.mode !== 'intro') showIntro(); }
+      else if (isTour(want)) { if (st.mode !== 'tourney' || tq.board !== want.slice(TOUR.length)) showTour(want.slice(TOUR.length)); }
       else if (isFly(want)) { if (st.mode !== 'flyers' || fl.which !== want) showFlyers(want); }
       else if (want) { if (want !== st.seriesId || st.mode !== 'show') show(want); }
       else menu();
@@ -202,6 +209,7 @@
     if (st.mode === 'show') { if (restDue()) startRest(); else { poll(); if (st.ticks % 15 === 0) refreshEvent(); if (st.ticks % 150 === 0) loadPromo(); } }
     else if (st.mode === 'flyers') { if (st.ticks % 15 === 0) loadFlyers(); if (st.ticks % 30 === 0) loadBoards(); if (fl.rest && st.ticks % 3 === 0) restCheck(); }
     else if (st.mode === 'intro') { /* nothing to fetch: the slides are part of the page */ }
+    else if (st.mode === 'tourney') tourPoll();
     else decide();
     if (st.mode !== 'menu' && st.mode !== 'boot' && !fixed && st.ticks % 3 === 0) checkPairing();
     if (st.ticks % 150 === 75) checkUpdate();
@@ -254,6 +262,7 @@
     if (mode !== 'show') { st.seriesId = null; st.seriesName = ''; st.session = null; st.pendingSince = 0; st.flyer = ''; st.flyerKey = ''; endIntro(); wheelEnd(); applyTheme(null); }
     document.body.classList.toggle('mode-flyers', mode === 'flyers');
     document.body.classList.toggle('mode-intro', mode === 'intro');
+    document.body.classList.toggle('mode-tourney', mode === 'tourney');
     document.body.classList.toggle('mode-menu', mode === 'menu');
     buttons();
   }
@@ -274,19 +283,66 @@
     st.restHold = Date.now() + 10 * 60000;
     if (fixed) {                                  // the address no longer decides
       fixed = null;
-      var q = new URLSearchParams(location.search); q.delete('s'); q.delete('flyers'); q.delete('intro');
+      var q = new URLSearchParams(location.search); q.delete('s'); q.delete('flyers'); q.delete('intro'); q.delete('t');
       var qs = q.toString();
       try { history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '')); } catch (e) { /* fine */ }
     }
     if (what === MENU) { menu(); decide(); }
     else if (what === INTRO) showIntro();
+    else if (isTour(what)) showTour(what.slice(TOUR.length));
     else if (isFly(what)) showFlyers(what);
     else show(what);
   }
+  // ---------------------------------------------------------------- a tournament board
+  // One board of the tournament (a division, or two small ones): pools, order of play and results. The director's
+  // iPad changes pub/tourney/rev with every result; this screen looks at it every two seconds.
+  var tq = { board: '', rev: null, def: null, res: null, name: '', sub: '', busy: false };
+  function showTour(boardId) {
+    setMode('tourney');
+    var b = st.tour && (st.tour.boards || []).filter(function (x) { return x.id === boardId; })[0];
+    tq.board = boardId; tq.rev = null; tq.def = null; tq.res = null;
+    tq.name = b ? b.name : 'Tournament'; tq.sub = st.tour ? st.tour.name || '' : '';
+    barTitle();
+    root.replaceChildren(message(tq.name, 'Loading…'));
+    tourLoad();
+  }
+  function tourLoad() {
+    if (tq.busy) return;
+    tq.busy = true;
+    var board = tq.board;
+    Promise.all([S.get('pub/tourney/def'), S.get('pub/tourney/m'), S.get('pub/tourney/rev')]).then(function (x) {
+      tq.busy = false;
+      if (st.mode !== 'tourney' || tq.board !== board) return;
+      st.lastOk = Date.now();
+      tq.def = x[0]; tq.res = x[1] || {}; tq.rev = x[2];
+      tourDraw();
+    }).catch(function () { tq.busy = false; });
+  }
+  function tourPoll() {
+    if (st.ticks % 30 === 0) { tourLoad(); return; }          // once a minute whatever happens
+    S.get('pub/tourney/rev').then(function (rev) { st.lastOk = Date.now(); if (st.mode === 'tourney' && rev !== tq.rev) tourLoad(); }).catch(function () { /* next tick */ });
+  }
+  function tourDraw() {
+    if (st.mode !== 'tourney') return;
+    if (!tq.def) { root.replaceChildren(message(tq.name, 'The tournament has not been set up yet.')); return; }
+    var b = (tq.def.boards || []).filter(function (x) { return x.id === tq.board; })[0];
+    if (b) tq.name = b.name;
+    tq.sub = tq.def.name || '';
+    barTitle();
+    var el = TT.board(tq.def, tq.res, tq.board);
+    root.replaceChildren(el);
+    // everything stays on one screen: the letters get smaller until it fits
+    el.style.fontSize = '';
+    var size = parseFloat(getComputedStyle(el).fontSize) || 16;
+    for (var i = 0; i < 16 && el.scrollHeight > el.clientHeight + 1; i++) { size *= 0.95; el.style.fontSize = size + 'px'; }
+  }
+  window.addEventListener('resize', function () { if (st.mode === 'tourney' && tq.def) tourDraw(); });
+
   // The main menu: every social, and the club flyers. Big buttons, so a TV remote can move through them.
   function menu() {
     var ids = Object.keys(st.series).sort(function (a, b) { return (st.series[a].name || '') < (st.series[b].name || '') ? -1 : 1; });
-    var key = st.id + ':' + ids.map(function (id) { return id + '=' + st.series[id].name; }).join('|');
+    var boards = st.tour ? (st.tour.boards || []) : [];      // a tournament day: one button per board, first in the list
+    var key = st.id + ':' + ids.map(function (id) { return id + '=' + st.series[id].name; }).join('|') + '#' + boards.map(function (b) { return b.id + '=' + b.name; }).join('|');
     if (st.mode === 'menu' && st.menuShown === key) return;       // already on screen: do not redraw every two seconds
     var had = st.mode === 'menu' && document.activeElement && document.activeElement.getAttribute('data-pick');
     setMode('menu');
@@ -298,7 +354,8 @@
       b.addEventListener('click', function () { choose(what); });
       return b;
     };
-    var items = ids.map(function (id) { return item(id, st.series[id].name, FORMATS[st.series[id].format] || 'Social'); });
+    var items = boards.map(function (b) { return item(TOUR + b.id, (st.tour.name || 'Tournament') + ': ' + b.name, 'Draw, order of play and results'); })
+      .concat(ids.map(function (id) { return item(id, st.series[id].name, FORMATS[st.series[id].format] || 'Social'); }));
     items.push(item(FLYERS, 'Club flyers', 'Slideshow of the club\u2019s flyers and the monthly leaderboards'));
     items.push(item(SPECIAL, 'Special event flyers', 'Slideshow of the flyers for a special event'));
     if (hasIntro) items.push(item(INTRO, 'Intro to padel', 'Slides for explaining the game to new players: the remote\u2019s arrows change the slide'));
@@ -797,12 +854,13 @@
     if (b) {
       var crowns = st.mode === 'show' && !!st.seriesName && !!(meta.look && meta.look.crowns);      // a crown at each end of the name
       if (crowns) b.replaceChildren(crownSvg('l'), document.createTextNode(st.seriesName), crownSvg('r'));
-      else b.textContent = st.mode === 'menu' ? 'Main menu' : st.seriesName || '';
+      else b.textContent = st.mode === 'menu' ? 'Main menu' : st.mode === 'tourney' ? tq.name : st.seriesName || '';
       b.classList.toggle('social', st.mode === 'show' && !!st.seriesName);     // a social's name gets the brush script
       fitTitle();
     }
     var fmt = st.mode === 'show' ? (FORMATS[meta.format] || '') : '';
-    if (sub) sub.textContent = fmt ? fmt.charAt(0).toUpperCase() + fmt.slice(1).toLowerCase() : '';     // "Fixed partner, king's court"
+    if (sub && st.mode === 'tourney') sub.textContent = tq.sub;
+    else if (sub) sub.textContent = fmt ? fmt.charAt(0).toUpperCase() + fmt.slice(1).toLowerCase() : '';     // "Fixed partner, king's court"
     // a social with a flyer gets a banner in the flyer's colours; everything else keeps the club's own
     var look = st.mode === 'show' && meta.look && (meta.look.wide || meta.look.tall || meta.look.bar || meta.look.chosen) ? meta.look : null;      // (chosen: colours picked without a flyer)
     // (a strip of the flyer itself as the banner: its picture is fetched once per choice, and painted when it is here)

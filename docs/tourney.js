@@ -148,8 +148,8 @@
     });
     var ms = p.matches.map(function (m) {
       var r = el('div', 'tpm' + (m.done ? ' done' : m.court ? ' live' : ''), [
-        el('span', 'ttime', [m.time, !m.done && m.court ? el('small', null, 'Court ' + m.court) : null]),
-        el('div', 'tlines', [line(m, m.a, 'a', 'short'), line(m, m.b, 'b', 'short')])]);
+        el('div', 'tph', [el('span', 'ttime', m.time), !m.done && m.court ? el('span', 'tstate', 'Court ' + m.court) : null]),
+        line(m, m.a, 'a', 'short'), line(m, m.b, 'b', 'short')]);
       r.setAttribute('data-match', m.id);
       return r;
     });

@@ -331,10 +331,24 @@
     barTitle();
     var el = TT.board(tq.def, tq.res, tq.board);
     root.replaceChildren(el);
-    // everything stays on one screen: the letters get smaller until it fits
+    // everything stays on one screen, as big as it can be: the letters shrink until the board fits and no name is
+    // cut short, or grow while there is room (a small division fills its screen too)
     el.style.fontSize = '';
-    var size = parseFloat(getComputedStyle(el).fontSize) || 16;
-    for (var i = 0; i < 16 && el.scrollHeight > el.clientHeight + 1; i++) { size *= 0.95; el.style.fontSize = size + 'px'; }
+    var base = parseFloat(getComputedStyle(el).fontSize) || 16, size = base, i;
+    var bad = function () {
+      if (el.scrollHeight > el.clientHeight + 1) return true;
+      var names = el.querySelectorAll('.tname');
+      for (var k = 0; k < names.length; k++) if (names[k].scrollWidth > names[k].clientWidth + 1) return true;
+      return false;
+    };
+    if (bad()) { for (i = 0; i < 16 && bad(); i++) { size *= 0.95; el.style.fontSize = size + 'px'; } }
+    else {
+      for (i = 0; i < 10 && size * 1.05 <= base * 1.5; i++) {
+        el.style.fontSize = size * 1.05 + 'px';
+        if (bad()) { el.style.fontSize = size + 'px'; break; }
+        size *= 1.05;
+      }
+    }
   }
   window.addEventListener('resize', function () { if (st.mode === 'tourney' && tq.def) tourDraw(); });
 

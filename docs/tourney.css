@@ -66,10 +66,13 @@
 .tstand .pos { color: rgba(255, 255, 255, .55); width: 1.4em; }
 .tstand tr.top td { color: var(--gold); font-weight: 700; }
 .tpms { display: grid; gap: .45em; }
-.tpm { display: grid; grid-template-columns: 3.3em minmax(0, 1fr); gap: .5em; align-items: center; background: rgba(0, 0, 0, .22); border-radius: .45em; padding: .3em .55em; }
+.tpm { background: rgba(0, 0, 0, .22); border-radius: .45em; padding: .22em .6em .32em; }
+.tph { display: flex; justify-content: space-between; align-items: baseline; }
+.tph .ttime { font-size: .95em; color: rgba(255, 255, 255, .7); }
+.tph .tstate { font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; color: var(--gold); font-weight: 700; }
+.tpm .tline { line-height: 1.25; }
 .tpm.live, .tcard.live { box-shadow: inset 0 0 0 .12em var(--gold); }
 .ttime { font-family: var(--display); font-weight: 700; font-size: 1.15em; line-height: 1.05; }
-.ttime small { display: block; font-size: .62em; color: var(--gold); letter-spacing: .04em; text-transform: uppercase; }
 .tline { display: flex; justify-content: space-between; gap: .6em; align-items: baseline; line-height: 1.32; }
 .tline .tname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tline .tname em { color: rgba(255, 255, 255, .55); }

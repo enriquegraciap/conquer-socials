@@ -25,7 +25,8 @@
  *   pub/live/tourney/ping                    changes with it; every screen watches it next to pub/tourney/rev
  * Such a score counts as the result until the director types one (the director's always wins).
  *
- * A board with order: true is the order of play for the whole day (the director's guide): played matches greyed.
+ * A board with order: true is the order of play for the whole day (the director's guide): played matches greyed,
+ * a match in play (the director pressed its court) yellow with the court's number.
  */
 (function (root) {
   'use strict';
@@ -187,7 +188,7 @@
     return e;
   }
   function sideName(s, key) { return s.id ? [s.seed ? el('i', 'tseed', s.seed) : null, s[key || 'name']] : el('em', null, s.ph); }
-  function state(m) { return m.done ? (m.wo ? 'Walkover' : 'Final score') : m.court ? 'Court ' + m.court : ''; }
+  function state(m) { return m.done ? (m.wo ? 'Walkover' : 'Final score') : m.court ? 'In play \u00b7 Court ' + m.court : ''; }
   // One match, the way a scoreboard shows it: a line per team, the sets in columns.
   function line(m, s, me, key) {
     var won = m.done && m.w === me;
@@ -210,7 +211,7 @@
     });
     var ms = p.matches.map(function (m) {
       var r = el('div', 'tpm' + (m.done ? ' done' : m.court ? ' live' : ''), [
-        el('div', 'tph', [el('span', 'ttime', m.time), !m.done && m.court ? el('span', 'tstate', 'Court ' + m.court) : null]),
+        el('div', 'tph', [el('span', 'ttime', m.time), !m.done && m.court ? el('span', 'tstate', 'In play \u00b7 Court ' + m.court) : null]),
         line(m, m.a, 'a', 'short'), line(m, m.b, 'b', 'short')]);
       r.setAttribute('data-match', m.id);
       return r;
@@ -239,7 +240,7 @@
         el('span', 'tlabel', label.replace(/\s*\(star point\)/i, '') + (star ? ' \u2605' : '')),
         el('span', 'tname', [name(m, m.a, 'a'), el('i', null, 'vs'), name(m, m.b, 'b')]),
         m.done ? el('span', 'tscore', m.wo ? 'W/O' : m.sets.map(function (x) { return x[0] + '-' + x[1]; }).join('  ')) : null,
-        m.done ? el('span', 'tstamp', 'Played') : m.court ? el('span', 'tstamp court', 'Court ' + m.court) : null]);
+        m.done ? el('span', 'tstamp', 'Played') : m.court ? el('span', 'tstamp court', 'In play \u00b7 Court ' + m.court) : null]);
       r.style.setProperty('--c', d.color || '#12508f');
       r.setAttribute('data-match', m.id);
       return r;

@@ -63,7 +63,7 @@
   }
   function tags(m) {
     return [isStar(m) ? h('span', { class: 'tp-star' }, '★ Star point') : null,
-      !m.done && m.court ? h('span', { class: 'tp-court' }, 'Court ' + m.court) : null,
+      !m.done && m.court ? h('span', { class: 'tp-court' }, 'In play \u00b7 Court ' + m.court) : null,
       m.done ? h('span', { class: 'tp-done' }, 'Final score') : null];
   }
   // one match of the order of play (short names, the division's chip)
@@ -136,7 +136,7 @@
           standing(p),
           h('div', { class: 'tp-poolms' }, byTime(p.matches).map(function (m) {
             return h('div', { class: 'tp-pm' + (m.done ? ' done' : ''), 'data-match': m.id }, [h('b', { class: 'tp-pmtime' }, m.time), h('div', null, [
-              /final/i.test(m.label) || (!m.done && m.court) ? h('div', { class: 'tp-rowhead' }, [/final/i.test(m.label) ? h('span', { class: 'tp-label' }, plain(m.label)) : null, !m.done && m.court ? h('span', { class: 'tp-court' }, 'Court ' + m.court) : null]) : null,
+              /final/i.test(m.label) || (!m.done && m.court) ? h('div', { class: 'tp-rowhead' }, [/final/i.test(m.label) ? h('span', { class: 'tp-label' }, plain(m.label)) : null, !m.done && m.court ? h('span', { class: 'tp-court' }, 'In play \u00b7 Court ' + m.court) : null]) : null,
               side(m, m.a, 'short'), side(m, m.b, 'short')])]);
           }))]);
       }))] : null,
@@ -239,7 +239,7 @@
       open.length ? open.map(function (x) {
         var d = c.div(x.div) || {};
         return h('button', { class: 'tp-pick', type: 'button', 'data-pick': x.id, style: 'border-left-color:' + (colour(d.color) || '#555'), onclick: function () { pick(x.id); } }, [
-          h('span', { class: 'tp-rowhead' }, [h('span', { class: 'tp-chip', style: 'background:' + (colour(d.color) || '#555') }, d.tag || d.name || ''), h('span', { class: 'tp-label' }, x.time + ' \u00b7 ' + plain(x.label || x.pool)), !x.done && x.court ? h('span', { class: 'tp-court' }, 'Court ' + x.court) : null]),
+          h('span', { class: 'tp-rowhead' }, [h('span', { class: 'tp-chip', style: 'background:' + (colour(d.color) || '#555') }, d.tag || d.name || ''), h('span', { class: 'tp-label' }, x.time + ' \u00b7 ' + plain(x.label || x.pool)), !x.done && x.court ? h('span', { class: 'tp-court' }, 'In play \u00b7 Court ' + x.court) : null]),
           h('span', { class: 'tp-vs' }, x.a.name), h('span', { class: 'tp-vs' }, x.b.name),
           h('span', { class: 'tp-go' }, 'Type the score \u203a')]);
       }) : h('p', { class: 'tp-note' }, 'No match here is waiting for a score right now. A match shows up as soon as both its teams are known.'),

@@ -71,7 +71,7 @@
 .tph .ttime { font-size: .95em; color: rgba(255, 255, 255, .7); }
 .tph .tstate { font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; color: var(--gold); font-weight: 700; }
 .tpm .tline { line-height: 1.25; }
-.tpm.live, .tcard.live { box-shadow: inset 0 0 0 .12em var(--gold); }
+.tpm.live, .tcard.live { box-shadow: inset 0 0 0 .12em var(--gold); background: rgba(244, 182, 63, .2); }
 .ttime { font-family: var(--display); font-weight: 700; font-size: 1.15em; line-height: 1.05; }
 .tline { display: flex; justify-content: space-between; gap: .6em; align-items: baseline; line-height: 1.32; }
 .tline .tname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -117,7 +117,11 @@
 .trow .tscore { font-variant-numeric: tabular-nums; font-size: .9em; white-space: pre; }
 .trow .tstamp { font-family: var(--display); text-transform: uppercase; letter-spacing: .1em; font-weight: 700; font-size: .78em; line-height: 1.45; border: .12em solid currentColor; border-radius: .3em; padding: 0 .45em; white-space: nowrap; }
 .trow .tstamp.court { background: var(--gold); border-color: var(--gold); color: #0b1f33; }
-.trow.live { box-shadow: inset 0 0 0 .1em var(--gold); }
+.trow.live { background: #ffd23f; color: #0b1f33; }
+.trow.live .tlabel { color: rgba(11, 31, 51, .75); }
+.trow.live .tname { font-weight: 700; }
+.trow.live .tname i { opacity: .75; }
+.trow.live .tstamp.court { background: #0b1f33; border-color: #0b1f33; color: #ffd23f; }
 .trow.played { background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .4); }
 .trow.played .tdchip { opacity: .4; color: #fff; }
 .trow.played .tlabel { color: rgba(255, 255, 255, .35); }
@@ -136,6 +140,21 @@
   .n2 .tko { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+.tm.inplay { background: #ffe680; border-color: #e0b400; }
+.tm-h .playing { background: #0e2238; color: #ffd23f; font-family: var(--display); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 10px; border-radius: 6px; font-size: 17px; white-space: nowrap; }
+.tm-courts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.tm-courts .lbl { font-size: 14px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+.tm.inplay .tm-courts .lbl, .tm.inplay .tm-h .lb { color: #5c4a00; }
+.cbtn { width: 44px; height: 44px; border-radius: 9px; border: 2px solid var(--rule); background: #fff; color: var(--ink); font-size: 19px; font-weight: 700; padding: 0; }
+.cbtn.on { background: #0e2238; border-color: #0e2238; color: #ffd23f; }
+.cbtn.taken { background: #eef1f5; color: #b3bdca; border-style: dashed; text-decoration: line-through; }
+.tcourts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 14px; }
+.tcourt { background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px; min-width: 0; min-height: 86px; }
+.tcourt b { display: block; font-family: var(--display); text-transform: uppercase; letter-spacing: .06em; font-size: 16px; color: var(--court-deep); }
+.tcourt .free { color: var(--good); font-weight: 700; font-size: 15px; }
+.tcourt .who { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcourt i { display: block; font-style: normal; font-size: 12px; color: #5c4a00; margin-top: 2px; }
+.tcourt.on { background: #ffe680; border-color: #e0b400; }
 .tm-h .byp { background: #fff3cd; color: #7a5a00; border: 1px solid #e6c65c; border-radius: 5px; padding: 0 7px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ the players' page (t/, tourney-pub.js) */

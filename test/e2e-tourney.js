@@ -71,10 +71,16 @@ const head = { name: 'Test Cup', on: true, boards: def.boards.map(b => ({ id: b.
   await tv.waitForSelector('.tboard .tpool');
   assert.equal(await tv.locator('#bartitle').textContent(), 'Men');
   assert.ok((await tv.locator('.tpm[data-match="a1"]').textContent()).includes('10'), 'the tie-break is on the board');
-  await card('a2').locator('select').selectOption('2');
+  await card('a2').locator('.cbtn[data-court="2"]').click();
+  await ipad.waitForSelector('.tm[data-match="a2"].inplay');
+  assert.ok((await card('a2').locator('.playing').textContent()).includes('Court 2'), 'the card says where the match is being played');
+  assert.ok(await ipad.locator('.tcourt[data-court="2"].on').count() === 1 && await ipad.locator('.tcourt.on').count() === 1, 'and so does the list of courts');
+  assert.ok(await card('s1').locator('.cbtn[data-court="2"]').isDisabled(), 'a court in use cannot be given to another match');
+  assert.ok(await card('s1').locator('.cbtn[data-court="3"]').isEnabled());
   await tv.waitForFunction(() => (document.querySelector('.tpm[data-match="a2"]') || {}).textContent.includes('Court 2'), null, { timeout: 15000 });
   await type('a2', [[6, 1], [6, 2]]); await save('a2');
   await ipad.waitForSelector('.tm[data-match="a2"].done');
+  assert.equal(await ipad.locator('.tcourt.on').count(), 0, 'a finished match frees its court');
   await type('a3', [[2, 6], [4, 6]]); await save('a3');
   await ipad.waitForSelector('.tm[data-match="a3"].done');
   await tv.waitForFunction(() => !!document.querySelector('.tpool.decided'), null, { timeout: 15000 });

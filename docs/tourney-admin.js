@@ -114,17 +114,29 @@
   function objOf(k, v) { var o = {}; o[k] = v; return o; }
   function nameOf(s) { return s.id ? [s.seed ? h('i', { class: 'tseed' }, s.seed) : null, s.name] : h('em', null, s.ph); }
 
-  function matchCard(m, d) {
+  function matchCard(m, d, busy) {
     var ready = !!(m.a.id && m.b.id), editing = ready && (!m.done || st.edit[m.id]), b = buf(m), courts = (st.def && st.def.courts) || 7;
-    var card = h('div', { class: 'tm' + (m.done ? ' done' : '') + (editing ? ' editing' : '') + (!ready ? ' waiting' : ''), 'data-match': m.id, style: '--c:' + (d.color || '#12508f') });
+    var playing = ready && !m.done && m.court > 0;
+    var card = h('div', { class: 'tm' + (m.done ? ' done' : '') + (editing ? ' editing' : '') + (!ready ? ' waiting' : '') + (playing ? ' inplay' : ''), 'data-match': m.id, style: '--c:' + (d.color || '#12508f') });
     var head = h('div', { class: 'tm-h' }, [
       h('span', { class: 'dchip' }, d.tag || d.name), h('span', { class: 'lb' }, m.label),
       m.done ? h('span', { class: 'ok' }, m.wo ? 'Walkover' : 'Finished') : !ready ? h('span', { class: 'wait' }, 'Waiting for earlier results') : null,
       m.done && m.by === 'p' ? h('span', { class: 'byp' }, 'Typed by the players') : null,
       h('span', { class: 'sp' }),
-      !m.done && ready ? h('label', { class: 'court' }, ['Court ', h('select', { 'aria-label': 'Court', onchange: function (e) { write(objOf('m/' + m.id + '/court', Number(e.target.value) || null)); } },
-        [h('option', { value: '' }, '–')].concat(Array.apply(null, { length: courts }).map(function (_, i) { return h('option', { value: i + 1, selected: m.court === i + 1 }, String(i + 1)); })))]) : null
+      playing ? h('span', { class: 'playing' }, 'In play \u00b7 Court ' + m.court) : null
     ]);
+    // "In play": press the court the match went to. The card turns yellow here and on the TVs; pressing the same
+    // court again (or "Not in play") takes it back. A court another match is on cannot be pressed.
+    var setCourt = function (n) { write(objOf('m/' + m.id + '/court', n || null)); };
+    var courtRow = !m.done && ready ? h('div', { class: 'tm-courts' }, [
+      h('span', { class: 'lbl' }, playing ? 'In play on court' : 'In play? Press the court'),
+      Array.apply(null, { length: courts }).map(function (_, i) {
+        var n = i + 1, mine = m.court === n, taken = !mine && busy && busy[n];
+        return h('button', { type: 'button', class: 'cbtn' + (mine ? ' on' : '') + (taken ? ' taken' : ''), 'data-court': n, disabled: taken ? true : null, 'aria-pressed': mine ? 'true' : 'false',
+          title: taken ? 'Court ' + n + ' has a match in play' : 'Court ' + n, onclick: function () { setCourt(mine ? 0 : n); } }, String(n));
+      }),
+      playing ? btn('Not in play', 'small', function () { setCourt(0); }, { 'data-off': m.id }) : null
+    ]) : null;
     var input = function (i, j, label) {
       return h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, autocomplete: 'off', class: 'sc' + (i === 2 ? ' tb' : ''), 'aria-label': label, value: b[i][j],
         oninput: function (e) { var cur = buf(m); cur[i][j] = e.target.value.replace(/\D/g, ''); st.buf[m.id] = cur; if (e.target.value !== cur[i][j]) e.target.value = cur[i][j]; },
@@ -159,7 +171,9 @@
     } else if (m.done) {
       foot = h('div', { class: 'tm-f' }, [btn('Change', 'small', function () { st.edit[m.id] = true; render(); }, { 'data-edit': m.id })]);
     }
-    card.appendChild(head); card.appendChild(body);
+    card.appendChild(head);
+    if (courtRow) card.appendChild(courtRow);
+    card.appendChild(body);
     (Array.isArray(foot) ? foot : [foot]).forEach(function (f) { if (f) card.appendChild(f); });
     return card;
   }
@@ -216,6 +230,9 @@
     };
     // a pool level on wins, sets and games: the director says who goes through
     var ties = Object.keys(c.pools).map(function (k) { return c.pools[k]; }).filter(function (p) { return p.tie; });
+    // which match is on which court right now (a match in play: a court, both teams, no result yet)
+    var busy = {}, courts = (st.def && st.def.courts) || 7;
+    c.matches.forEach(function (m) { if (!m.done && m.court > 0 && m.a.id && m.b.id && !busy[m.court]) busy[m.court] = m; });
     return h('div', { class: 'wrap' }, [
       h('div', { class: 'panel tfilter' }, [
         h('div', { class: 'tchips' }, [chip('all', 'All divisions')].concat(divs.map(function (d) { return chip(d.id, d.name, d.color); }))),
@@ -225,12 +242,17 @@
           h('label', { class: 'thide' }, [h('input', { type: 'checkbox', checked: st.hideDone, onchange: function (e) { st.hideDone = e.target.checked; render(); } }), ' Hide finished matches'])
         ])
       ]),
+      h('div', { class: 'tcourts', id: 'tcourts' }, Array.apply(null, { length: courts }).map(function (_, i) {
+        var m = busy[i + 1], d = m ? c.div(m.div) || {} : null;
+        return h('div', { class: 'tcourt' + (m ? ' on' : ''), 'data-court': i + 1 }, [h('b', null, 'Court ' + (i + 1)),
+          m ? [h('span', { class: 'who' }, m.a.short), h('span', { class: 'who' }, m.b.short), h('i', null, (d.tag || d.name || '') + ' \u00b7 ' + m.time)] : h('span', { class: 'free' }, 'Free')]);
+      })),
       ties.map(function (p) {
         return h('div', { class: 'panel twarn' }, [h('b', null, c.div(p.div).name + ', ' + p.name + ' is tied on wins, sets and games.'), ' Decide it on court (or by a coin toss) and tell me which team goes through, or change a score.']);
       }),
       times.map(function (t) {
         var ms = shown.filter(function (m) { return m.time === t; });
-        return h('section', { class: 'tslot', 'data-time': t }, [h('h2', null, T.clock(t)), h('div', { class: 'tms' }, ms.map(function (m) { return matchCard(m, c.div(m.div) || {}); }))]);
+        return h('section', { class: 'tslot', 'data-time': t }, [h('h2', null, T.clock(t)), h('div', { class: 'tms' }, ms.map(function (m) { return matchCard(m, c.div(m.div) || {}, busy); }))]);
       }),
       !shown.length ? h('div', { class: 'panel' }, 'Every match here is finished.') : null,
       tvPanel(),

@@ -45,7 +45,7 @@
 @media (max-width: 520px) { .tms { grid-template-columns: minmax(0, 1fr); } .tm-r { grid-template-columns: minmax(0, 1fr) 46px 46px 54px; font-size: 16px; } }
 
 /* ------------------------------------------------------------------ the board on a TV (sizes follow the board's own font size) */
-.tboard { height: 100%; padding: 1em 1.5em 2.6em; font-size: 1.3vw; display: grid; gap: 1.4em; align-content: start; color: #fff; overflow: hidden; }
+.tboard { height: 100%; padding: 1em 1.5em max(2.6em, 6.6vmin); font-size: 1.3vw; display: grid; gap: 1.4em; align-content: start; color: #fff; overflow: hidden; }
 .tboard.n2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .tboard .tnone { font-size: 1.6em; opacity: .8; }
 .tdiv { min-width: 0; display: grid; gap: 1em; align-content: start; }

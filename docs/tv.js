@@ -297,11 +297,14 @@
   // One board of the tournament (a division, or two small ones): pools, order of play and results; or the whole
   // day's order of play. Every result (the director's, or one a player typed) changes the tournament's stamp;
   // this screen looks at it every two seconds.
-  var tq = { board: '', rev: null, def: null, res: null, name: '', sub: '', busy: false };
+  // A division's screen can take turns with the others (def.rotate: [{ id, s }], each board and its seconds), so
+  // every TV shows the whole tournament; the screen chosen for the order of play stays on it. tq.board is the
+  // board this TV was given, tq.view the one it is showing right now.
+  var tq = { board: '', view: '', since: 0, rev: null, def: null, res: null, name: '', sub: '', busy: false };
   function showTour(boardId) {
     setMode('tourney');
     var b = st.tour && (st.tour.boards || []).filter(function (x) { return x.id === boardId; })[0];
-    tq.board = boardId; tq.rev = null; tq.def = null; tq.res = null;
+    tq.board = boardId; tq.view = ''; tq.rev = null; tq.def = null; tq.res = null;
     tq.name = b ? b.name : 'Tournament'; tq.sub = st.tour ? st.tour.name || '' : '';
     barTitle();
     root.replaceChildren(message(tq.name, 'Loading…'));
@@ -326,13 +329,17 @@
   function tourDraw() {
     if (st.mode !== 'tourney') return;
     if (!tq.def) { root.replaceChildren(message(tq.name, 'The tournament has not been set up yet.')); return; }
-    var b = (tq.def.boards || []).filter(function (x) { return x.id === tq.board; })[0];
+    var turns = tourTurns();
+    if (!turns) tq.view = '';
+    else if (!turns.some(function (x) { return x.id === tq.view; })) { tq.view = turns.some(function (x) { return x.id === tq.board; }) ? tq.board : turns[0].id; tq.since = Date.now(); }
+    var showing = tq.view || tq.board;
+    var b = (tq.def.boards || []).filter(function (x) { return x.id === showing; })[0];
     if (b) tq.name = b.name;
     tq.sub = tq.def.name || '';
     barTitle();
     // a division board carries the QR code players scan to type their own score (straight to that board's divisions)
     var qr = b && !b.order && (b.divs || []).length ? qrSvg(S.link('tournament', { d: ['score'].concat(b.divs).join('.') }), 2) : null;
-    var el = TT.board(tq.def, tq.res, tq.board, { qr: qr });
+    var el = TT.board(tq.def, tq.res, showing, { qr: qr });
     root.replaceChildren(el);
     // everything stays on one screen, as big as it can be: the letters shrink until the board fits and no name is
     // cut short, or grow while there is room (a small division fills its screen too)
@@ -354,6 +361,23 @@
     }
   }
   window.addEventListener('resize', function () { if (st.mode === 'tourney' && tq.def) tourDraw(); });
+  // The boards this screen goes through and for how long each, or null when it stays on its own board.
+  function tourTurns() {
+    var boards = (tq.def && tq.def.boards) || [], list = tq.def && tq.def.rotate;
+    var own = boards.filter(function (x) { return x.id === tq.board; })[0];
+    if (!own || own.order || !Array.isArray(list)) return null;
+    list = list.filter(function (x) { return x && Number(x.s) > 0 && boards.some(function (y) { return y.id === x.id; }); });
+    return list.length > 1 ? list : null;
+  }
+  setInterval(function () {
+    if (st.mode !== 'tourney' || !tq.def || !tq.view || document.hidden) return;
+    var turns = tourTurns(), i = -1;
+    if (!turns) { tourDraw(); return; }
+    turns.forEach(function (x, k) { if (x.id === tq.view) i = k; });
+    if (i >= 0 && Date.now() - tq.since < Number(turns[i].s) * 1000) return;
+    tq.view = turns[(i + 1) % turns.length].id; tq.since = Date.now();
+    tourDraw();
+  }, 500);
 
   // The main menu: every social, and the club flyers. Big buttons, so a TV remote can move through them.
   function menu() {

@@ -27,6 +27,8 @@
  *
  * A board with order: true is the order of play for the whole day (the director's guide): played matches greyed,
  * a match in play (the director pressed its court) yellow with the court's number.
+ * def.rotate: [{ id, s }] makes every division's TV take turns through those boards (s seconds each); the TV that
+ * was given the order-of-play board stays on it.
  */
 (function (root) {
   'use strict';

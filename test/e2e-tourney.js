@@ -138,6 +138,24 @@ const head = { name: 'Test Cup', on: true, boards: def.boards.map(b => ({ id: b.
   assert.ok(bf.l > b1.r && bf.l > b2.r && b2.m > b1.m && Math.abs(bf.m - (b1.m + b2.m) / 2) < 3, 'the bracket: ' + JSON.stringify([b1, b2, bf]));
   assert.equal(await tv2.locator('.tbracket .tbj').count(), 1, 'one line joins the two semifinals to the final');
   assert.ok(await tv2.evaluate(() => { const e = document.querySelector('.tboard'); return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; }), 'and it fits the screen');
+  // the champions board: 1st, 2nd and 3rd of every division on one screen; def.show sends a board's TVs to it
+  await fetch(DB + '/.json', { method: 'PATCH', body: JSON.stringify({ 'gate/test-key': Date.now(), 'pub/tourney/def/boards/2': { id: 'win', name: 'Champions', podium: true },
+    'pub/tourney/def/divs/0/podium': [['W:mf'], ['L:mf'], ['R:m:Pool A:2']], 'pub/tourney/def/divs/1/podium': [['W:wf'], ['L:wf'], ['L:s1', 'L:s2']],
+    'pub/tourney/def/show': { w: 'win' }, 'pub/tourney/m/s1': { w: 'a', sets: [[6, 2], [6, 3]], at: 1 }, 'pub/tourney/m/s2': { court: 3 }, 'pub/tourney/rev': 601 }) });
+  await tv2.waitForSelector('.tboard.twin', { timeout: 15000 });
+  assert.equal(await tv2.locator('#bartitle').textContent(), 'Champions');
+  assert.equal(await tv2.locator('.twcard').count(), 2, 'a card per division');
+  const wcard = tv2.locator('.twcard[data-div="w"]');
+  assert.ok((await wcard.locator('.twfinal').textContent()).includes('Final still to be played'), 'a final not played yet says so');
+  assert.ok((await wcard.locator('.p3').textContent()).includes('Kim Leon / Lou Mora'), 'the loser of a played semifinal is 3rd');
+  assert.ok((await wcard.locator('.p3').textContent()).includes('In play \u00b7 Court 3'), 'and the other 3rd place waits for its match');
+  await fetch(DB + '/.json', { method: 'PATCH', body: JSON.stringify({ 'gate/test-key': Date.now(), 'pub/tourney/m/s2': { w: 'b', sets: [[1, 6], [2, 6]], at: 2 }, 'pub/tourney/m/wf': { w: 'b', sets: [[4, 6], [6, 5], [7, 10]], at: 3 }, 'pub/tourney/rev': 602 }) });
+  await tv2.waitForFunction(() => { const c = document.querySelector('.twcard[data-div="w"] .p1 .tname'); return c && c.textContent === 'Oto Diaz / Pau Lima'; }, null, { timeout: 15000 });
+  assert.ok((await wcard.locator('.p2').textContent()).includes('Ian Rey / Jon Gil'));
+  assert.equal(await wcard.locator('.p3 .tname').count(), 2, 'both losing semifinalists share 3rd place');
+  assert.ok(await tv2.evaluate(() => { const e = document.querySelector('.tboard'); return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; }), 'and it fits the screen');
+  await fetch(DB + '/.json', { method: 'PATCH', body: JSON.stringify({ 'gate/test-key': Date.now(), 'pub/tourney/def/show': null, 'pub/tourney/m/s1': null, 'pub/tourney/m/s2': null, 'pub/tourney/m/wf': null, 'pub/tourney/rev': 603 }) });
+  await tv2.waitForSelector('.tboard .tbracket', { timeout: 15000 });
   const code = await tv2.evaluate(() => document.getElementById('tvcode').textContent.replace('TV ', ''));
   const adm = await page(BASE + '/?db=' + DB + '#k=test-key');
   await adm.waitForSelector('#tvCode');

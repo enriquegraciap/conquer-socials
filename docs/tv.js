@@ -329,8 +329,11 @@
   function tourDraw() {
     if (st.mode !== 'tourney') return;
     if (!tq.def) { root.replaceChildren(message(tq.name, 'The tournament has not been set up yet.')); return; }
-    var turns = tourTurns();
-    if (!turns) tq.view = '';
+    // def.show sends the TVs of one board to another (the day is over: the division screens show the champions)
+    var sent = tq.def.show && tq.def.show[tq.board];
+    if (!sent || !(tq.def.boards || []).some(function (x) { return x.id === sent; })) sent = '';
+    var turns = sent ? null : tourTurns();
+    if (!turns) tq.view = sent;
     else if (!turns.some(function (x) { return x.id === tq.view; })) { tq.view = turns.some(function (x) { return x.id === tq.board; }) ? tq.board : turns[0].id; tq.since = Date.now(); }
     var showing = tq.view || tq.board;
     var b = (tq.def.boards || []).filter(function (x) { return x.id === showing; })[0];
@@ -375,7 +378,7 @@
   function tourTurns() {
     var boards = (tq.def && tq.def.boards) || [], list = tq.def && tq.def.rotate;
     var own = boards.filter(function (x) { return x.id === tq.board; })[0];
-    if (!own || own.order || !Array.isArray(list)) return null;
+    if (!own || own.order || !Array.isArray(list) || (tq.def.show && tq.def.show[tq.board])) return null;
     list = list.filter(function (x) { return x && Number(x.s) > 0; })
       .map(function (x) { return { id: x.id === 'own' ? tq.board : x.id, s: x.s }; })       // "own": the board this TV was given
       .filter(function (x) { return boards.some(function (y) { return y.id === x.id; }); });

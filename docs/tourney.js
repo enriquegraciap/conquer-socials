@@ -27,6 +27,8 @@
  *
  * A board with order: true is the order of play for the whole day (the director's guide): played matches greyed,
  * a match in play (the director pressed its court) yellow with the court's number.
+ * A board with podium: true shows who finished 1st, 2nd and 3rd in every division (a division's podium: three lists
+ * of refs, see placeOf). def.show: { <board>: <board> } sends the TVs that were given one board to another.
  * def.rotate: [{ id, s }] makes every division's TV take turns through those boards (s seconds each; the id "own"
  * is the TV's own board); the TV that was given the order-of-play board stays on it.
  */
@@ -272,6 +274,45 @@
     });
     return el('div', 'tbracket r' + n, trees);
   }
+  // Who finished where, every division on one screen. A division's podium: [[1st], [2nd], [3rd]], each a list of
+  // refs: 'W:<match>' / 'L:<match>' (its winner / loser) or 'R:<div>:<pool>:<n>' (place n of a round-robin pool).
+  // Two refs in one place: the place is shared. A place not decided yet says so (in play with its court, or pending).
+  function placeOf(c, ref) {
+    ref = String(ref || '');
+    var kind = ref.charAt(0), rest = ref.slice(2);
+    if (kind === 'W' || kind === 'L') {
+      var m = c.byId[rest];
+      if (m && m.done) return { team: (kind === 'W') === (m.w === 'a') ? m.a : m.b };
+      return { match: m || null };
+    }
+    if (kind === 'R') {
+      var i = rest.indexOf(':'), j = rest.lastIndexOf(':'), p = c.pool(rest.slice(0, i), rest.slice(i + 1, j)), n = Number(rest.slice(j + 1)) || 1;
+      if (p && p.done && p.rows[n - 1] && !(p.tie && n <= 2)) return { team: p.rows[n - 1].team };
+    }
+    return {};
+  }
+  function podiumBoard(c) {
+    var LAB = ['Champions', '2nd place', '3rd place'];
+    var cards = c.divs.map(function (d, i) {
+      var spec = d.podium || [], got = [0, 1, 2].map(function (k) { return (spec[k] || []).map(function (r) { return placeOf(c, r); }); });
+      var fin = got[0][0] && got[0][0].match && got[1][0] && got[1][0].match === got[0][0].match ? got[0][0].match : null;
+      var row = function (k) {
+        var have = got[k].filter(function (x) { return x.team; }), wait = got[k].filter(function (x) { return !x.team; })[0];
+        return el('div', 'twrow p' + (k + 1) + (have.length ? '' : ' wait'), [el('span', 'tmedal', k + 1), el('div', 'twwho', [
+          el('span', 'twlab', LAB[k] + (got[k].length > 1 ? ' (shared)' : '')),
+          have.map(function (x) { return el('span', 'tname', x.team.name); }),
+          wait || !got[k].length ? el('em', 'twwait', wait && wait.match && wait.match.court ? 'In play \u00b7 Court ' + wait.match.court : 'Pending') : null])]);
+      };
+      var s = el('section', 'twcard ' + (i % 2 ? 'g' : 'r') + (fin ? ' open' : ''), [el('h2', null, d.name),
+        fin ? [el('div', 'twfinal' + (fin.court ? ' live' : ''), [
+          el('b', null, fin.court ? 'Final in play \u00b7 Court ' + fin.court : 'Final still to be played'),
+          el('span', 'tname', sideName(fin.a, 'short')), el('i', null, 'v'), el('span', 'tname', sideName(fin.b, 'short'))]), row(2)]
+          : [row(0), row(1), row(2)]]);
+      s.setAttribute('data-div', d.id);
+      return s;
+    });
+    return el('div', 'tboard twin', cards);
+  }
   // The whole day in order of play, for the director: what has been played (greyed, "Played"), what is on court,
   // and what is still to start. Two columns, earliest first.
   function orderBoard(c) {
@@ -309,6 +350,7 @@
     var c = compute(def, res), b = (def.boards || []).filter(function (x) { return x.id === boardId; })[0] || (c.div(boardId) ? { id: boardId, divs: [boardId] } : null);
     if (!b) return el('div', 'tboard', el('p', 'tnone', 'This board is not part of the tournament.'));
     if (b.order) return orderBoard(c);
+    if (b.podium) return podiumBoard(c);
     var qr = opts && opts.qr, two = (b.divs || []).length > 1;
     var by = function (x, y) { return minutes(x.time) - minutes(y.time); };
     var secs = (b.divs || []).map(function (id) {
@@ -329,7 +371,7 @@
       qr ? el('aside', 'tqr', [el('b', null, 'Enter your score here'), qr, el('span', null, 'Match finished? Scan with your phone camera and type the score.')]) : null]);
   }
 
-  var T = { PATH: PATH, SUB: SUB, PING: PING, compute: compute, winnerOf: winnerOf, checkSets: checkSets, subKey: subKey, merge: merge, load: load, stamp: stamp, minutes: minutes, clock: clock, board: board };
+  var T = { PATH: PATH, SUB: SUB, PING: PING, compute: compute, winnerOf: winnerOf, checkSets: checkSets, subKey: subKey, merge: merge, load: load, stamp: stamp, minutes: minutes, clock: clock, board: board, placeOf: placeOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
   root.Tourney = T;
 })(typeof self !== 'undefined' ? self : this);

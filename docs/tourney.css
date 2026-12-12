@@ -93,6 +93,9 @@
 .thead .tstate { margin-left: auto; font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; color: var(--gold); font-weight: 700; }
 .tcard.done .tstate { color: rgba(255, 255, 255, .6); }
 .tcard .tline { font-size: 1.05em; line-height: 1.4; }
+/* two divisions on one board, one of them a single pool: its table takes the pool's whole width (names on one line), the matches go under it */
+.n2 .tpools.k1 .tpbody { grid-template-columns: minmax(0, 1fr); gap: .7em; }
+.n2 .tpools.k1 .tpms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* a knock-out as a bracket: a column per round, a line from each match to the one its winner plays next */
 .tbracket { display: grid; gap: 1.1em; min-width: 0; }
 .tbr { position: relative; min-width: 0; }

@@ -351,11 +351,21 @@
       for (var k = 0; k < names.length; k++) if (names[k].scrollWidth > names[k].clientWidth + 1) return true;
       return false;
     };
+    // (growing must not push a team's name in a pool table onto another line; on a board of two divisions, where
+    // a pool has half the screen, those names stay on one line whatever it takes)
+    var wraps = function () {
+      var cells = el.querySelectorAll('.tstand td.l'), n = 0;
+      for (var k = 0; k < cells.length; k++) if (cells[k].getBoundingClientRect().height > parseFloat(getComputedStyle(cells[k]).fontSize) * 2.4) n++;
+      return n;
+    };
+    var fits = bad;
+    if (el.classList.contains('n2')) bad = function () { return fits() || wraps() > 0; };
     if (bad()) { for (i = 0; i < 16 && bad(); i++) { size *= 0.95; el.style.fontSize = size + 'px'; } }
     else {
+      var w0 = wraps();
       for (i = 0; i < 10 && size * 1.05 <= base * 1.5; i++) {
         el.style.fontSize = size * 1.05 + 'px';
-        if (bad()) { el.style.fontSize = size + 'px'; break; }
+        if (bad() || wraps() > w0) { el.style.fontSize = size + 'px'; break; }
         size *= 1.05;
       }
     }

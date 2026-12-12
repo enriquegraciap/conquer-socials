@@ -195,7 +195,7 @@ const head = { name: 'Test Cup', on: true, boards: [{ id: 'm', name: 'Men' }, { 
   assert.ok(pic > 10000 && pic < 300000, 'the picture is small enough for WhatsApp (' + pic + ' bytes)');
   const bot = await (await browser.newContext({ userAgent: 'WhatsApp/2.23.20.0 A' })).newPage();
   // a division's TV takes turns with the other boards (each for its seconds); the order-of-play TV stays put
-  await put({ 'pub/tourney/def/rotate': [{ id: 'order', s: 2 }, { id: 'm', s: 1 }], 'pub/tourney/rev': 501 });
+  await put({ 'pub/tourney/def/rotate': [{ id: 'own', s: 1 }, { id: 'order', s: 2 }], 'pub/tourney/rev': 501 });
   const title = t => t.locator('#bartitle').textContent();
   await tvm.waitForSelector('.tboard.torder', { timeout: 15000 });
   assert.equal((await title(tvm)).trim().toLowerCase(), 'order of play', 'the title follows the board on screen');
@@ -209,7 +209,7 @@ const head = { name: 'Test Cup', on: true, boards: [{ id: 'm', name: 'Men' }, { 
   await tvm.waitForSelector('.tboard:not(.torder) .tqr svg', { timeout: 15000 });
   await tvm.waitForTimeout(3000);
   assert.ok(!(await tvm.locator('.tboard.torder').count()), 'with no turns set, a screen stays on its own board');
-  step('a division\'s TV takes turns with the order of play and the other boards; the order-of-play TV stays on it');
+  step('a division\'s TV takes turns between its own board and the order of play; the order-of-play TV stays on it');
 
   await bot.goto(BASE + '/xmas/?to=' + encodeURIComponent(BASE + '/t/?db=' + DB));
   await bot.waitForTimeout(600);

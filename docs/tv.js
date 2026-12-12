@@ -297,8 +297,8 @@
   // One board of the tournament (a division, or two small ones): pools, order of play and results; or the whole
   // day's order of play. Every result (the director's, or one a player typed) changes the tournament's stamp;
   // this screen looks at it every two seconds.
-  // A division's screen can take turns with the others (def.rotate: [{ id, s }], each board and its seconds), so
-  // every TV shows the whole tournament; the screen chosen for the order of play stays on it. tq.board is the
+  // A division's screen can take turns with other boards (def.rotate: [{ id, s }], each board and its seconds;
+  // the id "own" is the TV's own board); the screen chosen for the order of play stays on it. tq.board is the
   // board this TV was given, tq.view the one it is showing right now.
   var tq = { board: '', view: '', since: 0, rev: null, def: null, res: null, name: '', sub: '', busy: false };
   function showTour(boardId) {
@@ -366,7 +366,9 @@
     var boards = (tq.def && tq.def.boards) || [], list = tq.def && tq.def.rotate;
     var own = boards.filter(function (x) { return x.id === tq.board; })[0];
     if (!own || own.order || !Array.isArray(list)) return null;
-    list = list.filter(function (x) { return x && Number(x.s) > 0 && boards.some(function (y) { return y.id === x.id; }); });
+    list = list.filter(function (x) { return x && Number(x.s) > 0; })
+      .map(function (x) { return { id: x.id === 'own' ? tq.board : x.id, s: x.s }; })       // "own": the board this TV was given
+      .filter(function (x) { return boards.some(function (y) { return y.id === x.id; }); });
     return list.length > 1 ? list : null;
   }
   setInterval(function () {

@@ -222,6 +222,56 @@
       el('h3', null, [p.name, p.tie ? el('small', null, 'Tied: the director decides') : null]),
       el('div', 'tpbody', [el('table', 'tstand', [el('thead', null, head), el('tbody', null, rows)]), el('div', 'tpms', ms)])]);
   }
+  // A knock-out drawn as a bracket: a column per round, and a line from each match to the one its winner plays
+  // next. The matches nobody's winner goes on from are the ends: the final first, then the others (a back draw, a
+  // 3rd-place match) under it, lined up on the same columns. Returns null when the matches do not form a bracket.
+  function bracket(c, ko, key) {
+    var mine = {}, raw = {}, G = 1.8, UNIT = 6.3;
+    ko.forEach(function (m) { mine[m.id] = m; });
+    (c.def.matches || []).forEach(function (m) { raw[m.id] = m; });
+    var feeds = function (m) {
+      return ['a', 'b'].map(function (k) { var x = raw[m.id] && raw[m.id][k], r = x && typeof x === 'object' ? String(x.r || '') : ''; return r.indexOf('W:') === 0 ? mine[r.slice(2)] || null : null; }).filter(Boolean);
+    };
+    var fed = {};
+    ko.forEach(function (m) { feeds(m).forEach(function (f) { fed[f.id] = true; }); });
+    if (!Object.keys(fed).length) return null;
+    var depth = function (m, n) { return n > 8 ? 1 : 1 + feeds(m).reduce(function (d, f) { return Math.max(d, depth(f, n + 1)); }, 0); };
+    var roots = ko.filter(function (m) { return !fed[m.id]; }).map(function (m) { return { m: m, d: depth(m, 0) }; }).sort(function (x, y) { return y.d - x.d; });
+    if (!roots.length) return null;
+    var n = roots[0].d, col = function (k) { return 'calc((100% + ' + G + 'em) / ' + n + ' * ' + k + ')'; };
+    var trees = roots.map(function (r) {
+      var items = [];
+      var place = function (m, k, y0, deep) {
+        var y = y0, cs = [];
+        if (deep < 8) feeds(m).forEach(function (f) { var q = place(f, k - 1, y, deep + 1); y += q.h; cs.push(q.c); });
+        var h = Math.max(1, y - y0), cc = cs.length ? (cs[0] + cs[cs.length - 1]) / 2 : y0 + h / 2;
+        items.push({ m: m, k: k, c: cc, from: cs });
+        return { h: h, c: cc };
+      };
+      var all = place(r.m, n - 1, 0, 0), pct = function (v) { return (v / all.h * 100) + '%'; }, kids = [];
+      items.forEach(function (it) {
+        var cd = card(it.m, key);
+        cd.className += ' tbcard';
+        cd.style.left = col(it.k); cd.style.width = 'calc((100% + ' + G + 'em) / ' + n + ' - ' + G + 'em)'; cd.style.top = pct(it.c);
+        kids.push(cd);
+        if (!it.from.length) return;
+        var two = it.from.length > 1 && it.from[it.from.length - 1] > it.from[0];
+        var stub = el('i', 'tbl tbs');
+        stub.style.left = 'calc(' + col(it.k) + ' - ' + (two ? G / 2 : G) + 'em)'; stub.style.width = (two ? G / 2 : G) + 'em'; stub.style.top = pct(it.c);
+        kids.push(stub);
+        if (two) {
+          var join = el('i', 'tbl tbj');
+          join.style.left = 'calc(' + col(it.k) + ' - ' + G + 'em)'; join.style.width = G / 2 + 'em';
+          join.style.top = pct(it.from[0]); join.style.height = pct(it.from[it.from.length - 1] - it.from[0]);
+          kids.push(join);
+        }
+      });
+      var t = el('div', 'tbr', kids);
+      t.style.height = all.h * UNIT + 'em';
+      return t;
+    });
+    return el('div', 'tbracket r' + n, trees);
+  }
   // The whole day in order of play, for the director: what has been played (greyed, "Played"), what is on court,
   // and what is still to start. Two columns, earliest first.
   function orderBoard(c) {
@@ -266,10 +316,11 @@
       if (!d) return null;
       var pls = (d.pools || []).map(function (p) { return c.pool(id, p.name); }).filter(Boolean);
       var ko = c.matches.filter(function (m) { return m.div === id && !m.pool; }).sort(by);
+      var br = !pls.length && ko.length ? bracket(c, ko, two ? 'short' : 'name') : null;
       var s = el('section', 'tdiv', [
         b.divs.length > 1 ? el('h2', null, d.name) : null,
         pls.length ? el('div', 'tpools k' + pls.length, pls.map(poolBox)) : null,
-        ko.length ? el('div', 'tko k' + Math.min(ko.length, 6) + (pls.length ? ' after' : ''), ko.map(function (m) { return card(m, two && ko.length > 4 ? 'short' : 'name'); })) : null]);
+        br ? br : ko.length ? el('div', 'tko k' + Math.min(ko.length, 6) + (pls.length ? ' after' : ''), ko.map(function (m) { return card(m, two && ko.length > 4 ? 'short' : 'name'); })) : null]);
       s.style.setProperty('--c', d.color || '#12508f');
       s.setAttribute('data-div', id);
       return s;

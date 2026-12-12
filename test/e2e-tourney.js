@@ -132,6 +132,12 @@ const head = { name: 'Test Cup', on: true, boards: def.boards.map(b => ({ id: b.
   await tv2.click('[data-pick="@t:w"]');
   await tv2.waitForSelector('.tboard .tcard');
   assert.equal(await tv2.locator('#bartitle').textContent(), 'Women');
+  // a division that is a knock-out is drawn as a bracket: the final to the right of the semifinals, between them, joined by lines
+  const box = id => tv2.locator('.tbcard[data-match="' + id + '"]').evaluate(e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, m: (r.top + r.bottom) / 2 }; });
+  const b1 = await box('s1'), b2 = await box('s2'), bf = await box('wf');
+  assert.ok(bf.l > b1.r && bf.l > b2.r && b2.m > b1.m && Math.abs(bf.m - (b1.m + b2.m) / 2) < 3, 'the bracket: ' + JSON.stringify([b1, b2, bf]));
+  assert.equal(await tv2.locator('.tbracket .tbj').count(), 1, 'one line joins the two semifinals to the final');
+  assert.ok(await tv2.evaluate(() => { const e = document.querySelector('.tboard'); return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; }), 'and it fits the screen');
   const code = await tv2.evaluate(() => document.getElementById('tvcode').textContent.replace('TV ', ''));
   const adm = await page(BASE + '/?db=' + DB + '#k=test-key');
   await adm.waitForSelector('#tvCode');

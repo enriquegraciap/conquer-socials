@@ -93,6 +93,17 @@
 .thead .tstate { margin-left: auto; font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; color: var(--gold); font-weight: 700; }
 .tcard.done .tstate { color: rgba(255, 255, 255, .6); }
 .tcard .tline { font-size: 1.05em; line-height: 1.4; }
+/* a knock-out as a bracket: a column per round, a line from each match to the one its winner plays next */
+.tbracket { display: grid; gap: 1.1em; min-width: 0; }
+.tbr { position: relative; min-width: 0; }
+.tbr + .tbr::before { content: ''; position: absolute; left: 0; right: 0; top: -.55em; border-top: 1px dashed rgba(255, 255, 255, .25); }
+.tcard.tbcard { position: absolute; transform: translateY(-50%); font-size: 1em; padding: .35em .7em .45em; }
+.tcard.tbcard .thead { margin-bottom: .05em; }
+.tcard.tbcard .ttime { font-size: 1em; color: rgba(255, 255, 255, .75); }
+.tcard.tbcard .tline { font-size: 1.08em; line-height: 1.38; }
+.tbl { position: absolute; border: 0 solid rgba(255, 255, 255, .55); }
+.tbs { border-top-width: .14em; }
+.tbj { border-width: .14em .14em .14em 0; border-radius: 0 .35em .35em 0; }
 /* two divisions on one board: their pools one under the other, a long list of matches in two columns */
 .n2 .tpools.k2 { grid-template-columns: minmax(0, 1fr); }
 .n2 .tko.k5, .n2 .tko.k6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

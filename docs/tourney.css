@@ -122,12 +122,15 @@
 .trow.live .tname { font-weight: 700; }
 .trow.live .tname i { opacity: .75; }
 .trow.live .tstamp.court { background: #0b1f33; border-color: #0b1f33; color: #ffd23f; }
-.trow.played { background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .4); }
-.trow.played .tdchip { opacity: .4; color: #fff; }
-.trow.played .tlabel { color: rgba(255, 255, 255, .35); }
-.trow.played .tname { font-weight: 400; }
-.trow.played .tname .w { color: rgba(255, 255, 255, .62); font-weight: 600; }
-.trow.played .tstamp { color: rgba(255, 255, 255, .6); }
+/* played: a solid green row (the winner in bold) */
+.trow.played { background: #1c8a4c; color: #fff; }
+.trow.played .tdchip { box-shadow: 0 0 0 .1em rgba(255, 255, 255, .85); }
+.trow.played .tlabel { color: rgba(255, 255, 255, .85); }
+.trow.played .tname { font-weight: 400; color: rgba(255, 255, 255, .88); }
+.trow.played .tname .w { color: #fff; font-weight: 700; }
+.trow.played .tname i { opacity: .8; }
+.trow.played .tscore { font-weight: 600; }
+.trow.played .tstamp { color: #1c8a4c; background: #fff; border-color: #fff; }
 @media (orientation: portrait) {
   .tboard { font-size: 2.1vw; }
   .tboard.torder { grid-template-columns: minmax(0, 1fr); font-size: 1.9vw; }

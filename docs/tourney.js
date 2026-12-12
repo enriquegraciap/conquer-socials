@@ -17,15 +17,77 @@
  *   boards:  [{ id, name, divs: [ids] }]                 what one TV shows
  *
  * A third "set" is always the super tie-break: it counts as one set and one game.
+ * A set is first to 6 games; at 5-5 a tie-break decides it, so a set ends 6-0 ... 6-4 or 6-5.
+ *
+ * Players can type their own score (the QR code on a board): a phone has no admin key, so it uses the one place a
+ * phone may write (see database.rules.json):
+ *   pub/scores/tourney/{date}/{matchId}/p   { sa, sb, at, sets, ta, tb }    sa, sb: sets won
+ *   pub/live/tourney/ping                    changes with it; every screen watches it next to pub/tourney/rev
+ * Such a score counts as the result until the director types one (the director's always wins).
+ *
+ * A board with order: true is the order of play for the whole day (the director's guide): played matches greyed.
  */
 (function (root) {
   'use strict';
-  var PATH = 'pub/tourney';
+  var PATH = 'pub/tourney', SUB = 'pub/scores/tourney', PING = 'pub/live/tourney/ping';
 
   function winnerOf(sets) {
     var a = 0, b = 0;
     (sets || []).forEach(function (s) { if (s[0] > s[1]) a++; else if (s[1] > s[0]) b++; });
     return a >= 2 && a > b ? 'a' : b >= 2 && b > a ? 'b' : '';
+  }
+
+  // Is this a score a match can end with? '' when it is, otherwise what is wrong with it.
+  function checkSets(sets) {
+    if (!Array.isArray(sets) || sets.length < 2) return 'Type the games of both sets, for both teams.';
+    if (sets.length > 3) return 'A match has two sets and, at one set each, a super tie-break.';
+    for (var i = 0; i < 2; i++) {
+      var hi = Math.max(sets[i][0], sets[i][1]), lo = Math.min(sets[i][0], sets[i][1]);
+      if (hi !== 6 || lo > 5) return 'Set ' + (i + 1) + ': a set ends when a team has 6 games (6-0 to 6-4, or 6-5 when the tie-break at 5-5 decided it).';
+    }
+    var first = winnerOf(sets.slice(0, 2));
+    if (sets.length === 2) return first ? '' : 'One set each: type the super tie-break too.';
+    if (first) return 'The first two sets already decide it. Leave the tie-break empty.';
+    var t = sets[2];
+    if (Math.max(t[0], t[1]) < 10 || t[0] === t[1]) return 'The super tie-break goes to 10 points: type its score (for example 10-7).';
+    return '';
+  }
+  function cleanSets(x) {
+    if (!x || typeof x !== 'object') return null;
+    var out = [];
+    for (var i = 0; i < 3; i++) {
+      var s = x[i];
+      if (s === undefined || s === null) break;
+      var a = Number(s[0]), b = Number(s[1]);
+      if (!(a >= 0 && a <= 99 && b >= 0 && b <= 99) || a % 1 || b % 1) return null;
+      out.push([a, b]);
+    }
+    return out;
+  }
+  function subKey(def) { return String((def && def.date) || '').replace(/[^\w-]/g, '') || 'day'; }
+  // The results every screen shows: the director's, and for a match without one the score its players typed.
+  function merge(def, res, subs) {
+    var out = {}, day = subs && subs[subKey(def)];
+    Object.keys(res || {}).forEach(function (k) { out[k] = res[k]; });
+    Object.keys(day || {}).forEach(function (id) {
+      var s = day[id] && day[id].p, r = out[id];
+      if (!s || typeof s !== 'object' || (r && (r.w === 'a' || r.w === 'b'))) return;
+      var sets = cleanSets(s.sets);
+      if (!sets || checkSets(sets) || !s.ta || !s.tb) return;
+      out[id] = { sets: sets, w: winnerOf(sets), ta: String(s.ta), tb: String(s.tb), at: Number(s.at) || 0, by: 'p' };
+      if (r && r.court) out[id].court = r.court;
+    });
+    return out;
+  }
+  // Everything a screen needs, in one go. stamp changes whenever a result does (the director's or a player's).
+  function load(S) {
+    var soft = function (p) { return S.get(p).catch(function () { return null; }); };
+    return Promise.all([S.get(PATH + '/head'), S.get(PATH + '/def'), S.get(PATH + '/m'), S.get(PATH + '/rev'), soft(SUB), soft(PING)]).then(function (x) {
+      return { head: x[0], def: x[1], raw: x[2] || {}, res: merge(x[1], x[2] || {}, x[4]), rev: x[3], stamp: String(x[3]) + ':' + String(x[5]) };
+    });
+  }
+  function stamp(S) {
+    return Promise.all([S.get(PATH + '/rev'), S.get(PING).catch(function () { return null; })]).then(function (x) { return String(x[0]) + ':' + String(x[1]); });
   }
 
   function compute(def, res) {
@@ -44,7 +106,7 @@
       if (out[id]) return out[id];
       var m = byId[id];
       if (!m) return null;
-      var o = out[id] = { id: id, div: m.div, time: m.time, label: m.label || '', pool: m.pool || '', a: { ph: '' }, b: { ph: '' }, sets: [], w: '', wo: false, done: false, stale: false, court: 0 };
+      var o = out[id] = { id: id, div: m.div, time: m.time, label: m.label || '', pool: m.pool || '', a: { ph: '' }, b: { ph: '' }, sets: [], w: '', wo: false, done: false, stale: false, court: 0, by: '' };
       o.a = side(m.a); o.b = side(m.b);
       var r = res[id];
       if (r) {
@@ -53,7 +115,7 @@
           // a result belongs to the two teams it was entered for: if an earlier result was changed and other teams
           // are in this match now, it has to be entered again
           if ((r.ta && r.ta !== o.a.id) || (r.tb && r.tb !== o.b.id)) o.stale = true;
-          else { o.sets = (r.sets || []).map(function (s) { return [Number(s[0]) || 0, Number(s[1]) || 0]; }); o.w = r.w; o.wo = !!r.wo; o.done = true; }
+          else { o.sets = (r.sets || []).map(function (s) { return [Number(s[0]) || 0, Number(s[1]) || 0]; }); o.w = r.w; o.wo = !!r.wo; o.done = true; o.by = r.by || ''; }
         }
       }
       return o;
@@ -157,10 +219,44 @@
       el('h3', null, [p.name, p.tie ? el('small', null, 'Tied: the director decides') : null]),
       el('div', 'tpbody', [el('table', 'tstand', [el('thead', null, head), el('tbody', null, rows)]), el('div', 'tpms', ms)])]);
   }
+  // The whole day in order of play, for the director: what has been played (greyed, "Played"), what is on court,
+  // and what is still to start. Two columns, earliest first.
+  function orderBoard(c) {
+    var by = function (x, y) { return minutes(x.time) - minutes(y.time); };
+    var slots = [], at = {};
+    c.matches.slice().sort(by).forEach(function (m) { if (!at[m.time]) { at[m.time] = { time: m.time, ms: [] }; slots.push(at[m.time]); } at[m.time].ms.push(m); });
+    var weight = function (s) { return 1.9 + s.ms.length; }, total = slots.reduce(function (n, s) { return n + weight(s); }, 0), run = 0, cut = slots.length;
+    for (var i = 0; i < slots.length; i++) {
+      var w = weight(slots[i]);
+      if (run + w / 2 > total / 2) { cut = i; break; }
+      run += w;
+    }
+    var name = function (m, s, me) { return s.id ? el('span', m.done && m.w === me ? 'w' : '', s.short) : el('em', null, s.ph); };
+    var row = function (m) {
+      var d = c.div(m.div) || {}, ready = !!(m.a.id && m.b.id), label = String(m.label || m.pool || ''), star = /star point/i.test(m.label + ' ' + m.pool);
+      var r = el('div', 'trow' + (m.done ? ' played' : m.court ? ' live' : ready ? ' ready' : ' waiting'), [
+        el('span', 'tdchip', d.tag || d.name || ''),
+        el('span', 'tlabel', label.replace(/\s*\(star point\)/i, '') + (star ? ' \u2605' : '')),
+        el('span', 'tname', [name(m, m.a, 'a'), el('i', null, 'vs'), name(m, m.b, 'b')]),
+        m.done ? el('span', 'tscore', m.wo ? 'W/O' : m.sets.map(function (x) { return x[0] + '-' + x[1]; }).join('  ')) : null,
+        m.done ? el('span', 'tstamp', 'Played') : m.court ? el('span', 'tstamp court', 'Court ' + m.court) : null]);
+      r.style.setProperty('--c', d.color || '#12508f');
+      r.setAttribute('data-match', m.id);
+      return r;
+    };
+    var col = function (list) { return el('div', 'tocol', list.map(function (s) { return el('section', 'toslot', [el('h3', null, clock(s.time)), s.ms.map(row)]); })); };
+    var done = c.matches.filter(function (m) { return m.done; }).length;
+    var e = el('div', 'tboard torder', [col(slots.slice(0, cut)), col(slots.slice(cut))]);
+    e.setAttribute('data-played', done + '/' + c.matches.length);
+    return e;
+  }
   // board: one of def.boards (or a division's id). Returns the element to put on the screen.
-  function board(def, res, boardId) {
+  // opts.qr: the QR code (an element) players scan to type their own score; shown beside a division board.
+  function board(def, res, boardId, opts) {
     var c = compute(def, res), b = (def.boards || []).filter(function (x) { return x.id === boardId; })[0] || (c.div(boardId) ? { id: boardId, divs: [boardId] } : null);
     if (!b) return el('div', 'tboard', el('p', 'tnone', 'This board is not part of the tournament.'));
+    if (b.order) return orderBoard(c);
+    var qr = opts && opts.qr, two = (b.divs || []).length > 1;
     var by = function (x, y) { return minutes(x.time) - minutes(y.time); };
     var secs = (b.divs || []).map(function (id) {
       var d = c.div(id);
@@ -170,15 +266,16 @@
       var s = el('section', 'tdiv', [
         b.divs.length > 1 ? el('h2', null, d.name) : null,
         pls.length ? el('div', 'tpools k' + pls.length, pls.map(poolBox)) : null,
-        ko.length ? el('div', 'tko k' + Math.min(ko.length, 6) + (pls.length ? ' after' : ''), ko.map(function (m) { return card(m, 'name'); })) : null]);
+        ko.length ? el('div', 'tko k' + Math.min(ko.length, 6) + (pls.length ? ' after' : ''), ko.map(function (m) { return card(m, two && ko.length > 4 ? 'short' : 'name'); })) : null]);
       s.style.setProperty('--c', d.color || '#12508f');
       s.setAttribute('data-div', id);
       return s;
     });
-    return el('div', 'tboard n' + (b.divs || []).length, secs);
+    return el('div', 'tboard n' + (b.divs || []).length + (qr ? ' hasqr' : ''), [secs,
+      qr ? el('aside', 'tqr', [el('b', null, 'Enter your score here'), qr, el('span', null, 'Match finished? Scan with your phone camera and type the score.')]) : null]);
   }
 
-  var T = { PATH: PATH, compute: compute, winnerOf: winnerOf, minutes: minutes, clock: clock, board: board };
+  var T = { PATH: PATH, SUB: SUB, PING: PING, compute: compute, winnerOf: winnerOf, checkSets: checkSets, subKey: subKey, merge: merge, load: load, stamp: stamp, minutes: minutes, clock: clock, board: board };
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
   root.Tourney = T;
 })(typeof self !== 'undefined' ? self : this);

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var S = window.Store, T = window.Tourney, app = document.getElementById('app');
-  var st = { def: null, res: {}, rev: null, loaded: false, error: '', filter: 'all', hideDone: false, edit: {}, buf: {}, wo: {}, saving: '', toast: '', needKey: null, keyWrong: false, keyInput: '', teamsOpen: false };
+  var st = { def: null, res: {}, rev: null, loaded: false, error: '', filter: 'all', hideDone: false, edit: {}, buf: {}, wo: {}, saving: '', toast: '', needKey: null, keyWrong: false, keyInput: '', teamsOpen: false, sure: '' };
   var toastTimer = null;
 
   function h(tag, attrs, kids) {
@@ -35,15 +35,15 @@
 
   // ---------------------------------------------------------------- data
   function load() {
-    return Promise.all([S.get(T.PATH + '/def'), S.get(T.PATH + '/m'), S.get(T.PATH + '/rev')]).then(function (x) {
-      st.def = x[0]; st.res = x[1] || {}; st.rev = x[2]; st.loaded = true; st.error = '';
+    return T.load(S).then(function (x) {
+      st.def = x.def; st.res = x.res; st.rev = x.stamp; st.loaded = true; st.error = '';
       render();
     }).catch(function () { st.error = 'No connection to the database. Trying again…'; render(); });
   }
   function dirty() { return Object.keys(st.buf).length > 0; }
   setInterval(function () {
     if (document.hidden || st.saving || st.needKey) return;
-    S.get(T.PATH + '/rev').then(function (rev) {
+    T.stamp(S).then(function (rev) {
       if (st.error) { st.error = ''; if (!dirty()) return load(); render(); }
       if (rev !== st.rev && !dirty()) load();
     }).catch(function () { if (!st.error) { st.error = 'No connection to the database. Trying again…'; render(); } });
@@ -51,12 +51,12 @@
   // Every change goes through here: the paths under the tournament, plus the counter the TVs watch.
   function write(up, done) {
     var body = {}, rev = Date.now();
-    Object.keys(up).forEach(function (k) { body[T.PATH + '/' + k] = up[k]; });
+    Object.keys(up).forEach(function (k) { body[k.charAt(0) === '/' ? k.slice(1) : T.PATH + '/' + k] = up[k]; });      // ("/..." is a whole path)
     body[T.PATH + '/rev'] = rev;
     var again = function () { write(up, done); };
     st.saving = 'Saving…'; render();
     S.write(body).then(function () {
-      st.saving = ''; st.rev = rev;
+      st.saving = '';
       if (done) done();
       return load();
     }).catch(function (err) {
@@ -90,17 +90,26 @@
     var w = T.winnerOf(sets);
     if (!w) return toast(sets.length === 2 ? 'One set each: type the super tie-break too.' : 'That score has no winner yet. Check the sets.');
     if (sets.length === 3 && T.winnerOf(sets.slice(0, 2))) return toast('The first two sets already decide it. Clear the tie-break.');
+    // a score that is not a usual one (sets to 6, 6-5 after the tie-break at 5-5) is kept only when Save is pressed twice
+    var odd = T.checkSets(sets), sig = m.id + ':' + JSON.stringify(sets);
+    if (odd && st.sure !== sig) { st.sure = sig; return toast(odd + ' Press Save again to keep this score as it is.'); }
+    st.sure = '';
     var r = { sets: sets, w: w, ta: m.a.id, tb: m.b.id, at: Date.now() };
     if (m.court) r.court = m.court;
-    write(objOf('m/' + m.id, r), function () { delete st.buf[m.id]; delete st.edit[m.id]; delete st.wo[m.id]; st.toast = ''; });
+    var up = objOf('m/' + m.id, r); up[sub(m)] = null;
+    write(up, function () { delete st.buf[m.id]; delete st.edit[m.id]; delete st.wo[m.id]; st.toast = ''; });
   }
+  // (the score the players typed for this match, if any: the director's result replaces it)
+  function sub(m) { return '/' + T.SUB + '/' + T.subKey(st.def) + '/' + m.id + '/p'; }
   function walkover(m, w) {
     var r = { w: w, wo: true, ta: m.a.id, tb: m.b.id, at: Date.now() };
-    write(objOf('m/' + m.id, r), function () { delete st.buf[m.id]; delete st.edit[m.id]; delete st.wo[m.id]; });
+    var up = objOf('m/' + m.id, r); up[sub(m)] = null;
+    write(up, function () { delete st.buf[m.id]; delete st.edit[m.id]; delete st.wo[m.id]; });
   }
   function clear(m) {
     if (!window.confirm('Clear this result? The match goes back to "to play".')) return;
-    write(objOf('m/' + m.id, m.court ? { court: m.court } : null), function () { delete st.buf[m.id]; delete st.edit[m.id]; delete st.wo[m.id]; });
+    var up = objOf('m/' + m.id, m.court ? { court: m.court } : null); up[sub(m)] = null;
+    write(up, function () { delete st.buf[m.id]; delete st.edit[m.id]; delete st.wo[m.id]; });
   }
   function objOf(k, v) { var o = {}; o[k] = v; return o; }
   function nameOf(s) { return s.id ? [s.seed ? h('i', { class: 'tseed' }, s.seed) : null, s.name] : h('em', null, s.ph); }
@@ -111,6 +120,7 @@
     var head = h('div', { class: 'tm-h' }, [
       h('span', { class: 'dchip' }, d.tag || d.name), h('span', { class: 'lb' }, m.label),
       m.done ? h('span', { class: 'ok' }, m.wo ? 'Walkover' : 'Finished') : !ready ? h('span', { class: 'wait' }, 'Waiting for earlier results') : null,
+      m.done && m.by === 'p' ? h('span', { class: 'byp' }, 'Typed by the players') : null,
       h('span', { class: 'sp' }),
       !m.done && ready ? h('label', { class: 'court' }, ['Court ', h('select', { 'aria-label': 'Court', onchange: function (e) { write(objOf('m/' + m.id + '/court', Number(e.target.value) || null)); } },
         [h('option', { value: '' }, '–')].concat(Array.apply(null, { length: courts }).map(function (_, i) { return h('option', { value: i + 1, selected: m.court === i + 1 }, String(i + 1)); })))]) : null
@@ -237,7 +247,10 @@
           style: 'display:inline-flex;align-items:center;text-decoration:none;color:inherit' }, 'See ' + b.name);
       })),
       h('p', { class: 'hint', id: 'tpublic', style: 'margin:12px 0 0' }, ['Players\u2019 page (divisions, draws, order of play and results): ',
-        h('a', { href: S.link('tournament'), target: '_blank', rel: 'noopener' }, S.link('tournament').replace(/^https?:\/\//, ''))])
+        h('a', { href: S.link('tournament'), target: '_blank', rel: 'noopener' }, S.link('tournament').replace(/^https?:\/\//, ''))]),
+      h('p', { class: 'hint', id: 'tscore', style: 'margin:6px 0 0' }, ['Players type their own score by scanning the QR code on a division\u2019s TV (',
+        h('a', { href: S.link('tournament', { d: 'score' }), target: '_blank', rel: 'noopener' }, 'the same page'),
+        '). Such a result shows here as \u201cTyped by the players\u201d; press Change to correct it.'])
     ]);
   }
   function shortOf(full) { return full.split('/').map(function (p) { var w = p.trim().split(/\s+/); return w[w.length - 1]; }).join(' / '); }

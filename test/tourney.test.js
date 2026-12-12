@@ -114,3 +114,32 @@ test('times sort through the day: 1:00 comes after 12:00', () => {
   assert.ok(T.minutes('2:30') > T.minutes('2:00'));
   assert.equal(T.clock('10:00'), '10:00 AM'); assert.equal(T.clock('12:00'), '12:00 PM'); assert.equal(T.clock('3:00'), '3:00 PM');
 });
+
+test('a set is first to 6, 6-5 after the tie-break at 5-5; one set each needs a super tie-break to 10', () => {
+  assert.equal(T.checkSets([[6, 4], [6, 5]]), '');
+  assert.equal(T.checkSets([[5, 6], [0, 6]]), '');
+  assert.equal(T.checkSets([[6, 4], [5, 6], [10, 8]]), '');
+  assert.equal(T.checkSets([[6, 4], [5, 6], [9, 11]]), '');
+  assert.ok(/6-5/.test(T.checkSets([[7, 5], [6, 4]])), '7-5 is not a score here');
+  assert.ok(/Set 2/.test(T.checkSets([[6, 4], [6, 6]])));
+  assert.ok(/Set 1/.test(T.checkSets([[5, 4], [6, 2]])));
+  assert.ok(/super tie-break/.test(T.checkSets([[6, 4], [5, 6]])));
+  assert.ok(/super tie-break/.test(T.checkSets([[6, 4], [5, 6], [7, 5]])));
+  assert.ok(/already decide/.test(T.checkSets([[6, 4], [6, 5], [10, 5]])));
+  assert.ok(T.checkSets([[6, 4]]));
+});
+
+test('a score typed by the players counts until the director types one; a bad one is ignored', () => {
+  const d = Object.assign(draw(), { date: '2026-12-12' });
+  const sub = (sets, ta, tb) => ({ p: { sa: 1, sb: 1, at: 5, sets, ta, tb } });
+  const subs = { '2026-12-12': { a1: sub([[6, 4], [5, 6], [10, 8]], 't1', 't3'), b1: sub([[6, 0], [6, 0]], 't2', 't5'), b2: sub([[9, 0], [6, 0]], 't6', 't7'), f: { p: 'x' } }, '2025-01-01': { a2: sub([[6, 0], [6, 0]], 't4', 't3') } };
+  const res = T.merge(d, { b1: { sets: [[0, 6], [0, 6]], w: 'b', ta: 't2', tb: 't5' }, a1: { court: 3 } }, subs);
+  const c = T.compute(d, res);
+  assert.ok(c.byId.a1.done); assert.equal(c.byId.a1.w, 'a'); assert.equal(c.byId.a1.by, 'p'); assert.equal(c.byId.a1.court, 3);
+  assert.deepEqual(c.byId.a1.sets, [[6, 4], [5, 6], [10, 8]]);
+  assert.equal(c.byId.a2.b.id, 't3', 'the loser moves on, as with a result from the director');
+  assert.equal(c.byId.b1.w, 'b', 'the director\'s result wins'); assert.equal(c.byId.b1.by, '');
+  assert.ok(!c.byId.b2.done, 'a score that cannot be is ignored');
+  assert.ok(!c.byId.a2.done, 'another day\'s scores are not this tournament\'s');
+  assert.equal(T.subKey({ date: '2026-12-12' }), '2026-12-12'); assert.equal(T.subKey({}), 'day');
+});

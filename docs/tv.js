@@ -294,8 +294,9 @@
     else show(what);
   }
   // ---------------------------------------------------------------- a tournament board
-  // One board of the tournament (a division, or two small ones): pools, order of play and results. The director's
-  // iPad changes pub/tourney/rev with every result; this screen looks at it every two seconds.
+  // One board of the tournament (a division, or two small ones): pools, order of play and results; or the whole
+  // day's order of play. Every result (the director's, or one a player typed) changes the tournament's stamp;
+  // this screen looks at it every two seconds.
   var tq = { board: '', rev: null, def: null, res: null, name: '', sub: '', busy: false };
   function showTour(boardId) {
     setMode('tourney');
@@ -310,17 +311,17 @@
     if (tq.busy) return;
     tq.busy = true;
     var board = tq.board;
-    Promise.all([S.get('pub/tourney/def'), S.get('pub/tourney/m'), S.get('pub/tourney/rev')]).then(function (x) {
+    TT.load(S).then(function (x) {
       tq.busy = false;
       if (st.mode !== 'tourney' || tq.board !== board) return;
       st.lastOk = Date.now();
-      tq.def = x[0]; tq.res = x[1] || {}; tq.rev = x[2];
+      tq.def = x.def; tq.res = x.res; tq.rev = x.stamp;
       tourDraw();
     }).catch(function () { tq.busy = false; });
   }
   function tourPoll() {
     if (st.ticks % 30 === 0) { tourLoad(); return; }          // once a minute whatever happens
-    S.get('pub/tourney/rev').then(function (rev) { st.lastOk = Date.now(); if (st.mode === 'tourney' && rev !== tq.rev) tourLoad(); }).catch(function () { /* next tick */ });
+    TT.stamp(S).then(function (rev) { st.lastOk = Date.now(); if (st.mode === 'tourney' && rev !== tq.rev) tourLoad(); }).catch(function () { /* next tick */ });
   }
   function tourDraw() {
     if (st.mode !== 'tourney') return;
@@ -329,14 +330,16 @@
     if (b) tq.name = b.name;
     tq.sub = tq.def.name || '';
     barTitle();
-    var el = TT.board(tq.def, tq.res, tq.board);
+    // a division board carries the QR code players scan to type their own score (straight to that board's divisions)
+    var qr = b && !b.order && (b.divs || []).length ? qrSvg(S.link('tournament', { d: ['score'].concat(b.divs).join('.') }), 2) : null;
+    var el = TT.board(tq.def, tq.res, tq.board, { qr: qr });
     root.replaceChildren(el);
     // everything stays on one screen, as big as it can be: the letters shrink until the board fits and no name is
     // cut short, or grow while there is room (a small division fills its screen too)
     el.style.fontSize = '';
     var base = parseFloat(getComputedStyle(el).fontSize) || 16, size = base, i;
     var bad = function () {
-      if (el.scrollHeight > el.clientHeight + 1) return true;
+      if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) return true;
       var names = el.querySelectorAll('.tname');
       for (var k = 0; k < names.length; k++) if (names[k].scrollWidth > names[k].clientWidth + 1) return true;
       return false;

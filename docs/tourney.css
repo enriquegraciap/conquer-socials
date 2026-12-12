@@ -93,13 +93,50 @@
 .thead .tstate { margin-left: auto; font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; color: var(--gold); font-weight: 700; }
 .tcard.done .tstate { color: rgba(255, 255, 255, .6); }
 .tcard .tline { font-size: 1.05em; line-height: 1.4; }
+/* two divisions on one board: their pools one under the other, a long list of matches in two columns */
+.n2 .tpools.k2 { grid-template-columns: minmax(0, 1fr); }
+.n2 .tko.k5, .n2 .tko.k6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.n2 .tko.after { grid-template-columns: minmax(0, 1fr); }
+/* the QR code players scan to type their own score: its size follows the screen, not the board's letters */
+.tboard.hasqr { grid-template-columns: minmax(0, 1fr) 13vw; }
+.tboard.n2.hasqr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 13vw; }
+.tqr { align-self: start; background: #fff; color: #0b1f33; border-radius: .9vw; padding: .8vw .7vw .7vw; display: grid; gap: .5vw; text-align: center; font-size: 1vw; }
+.tqr b { font-family: var(--display); font-size: 1.75vw; line-height: 1; text-transform: uppercase; letter-spacing: .03em; }
+.tqr svg { width: 100%; height: auto; display: block; }
+.tqr span { font-size: .9vw; line-height: 1.2; font-weight: 600; }
+/* the order of play for the whole day (the director's guide) */
+.tboard.torder { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2.4em; font-size: 1.12vw; }
+.tocol { min-width: 0; display: grid; gap: .55em; align-content: start; }
+.toslot h3 { margin: 0 0 .12em; font-family: var(--display); font-size: 1.45em; line-height: 1.05; letter-spacing: .03em; color: var(--gold); border-bottom: .07em solid rgba(255, 255, 255, .25); }
+.trow { display: grid; grid-template-columns: 3.1em 8.2em minmax(0, 1fr) auto auto; gap: .6em; align-items: center; padding: .1em .45em; border-radius: .3em; line-height: 1.5; }
+.trow .tdchip { background: var(--c); border-radius: .25em; text-align: center; font-family: var(--display); font-weight: 700; font-size: .82em; letter-spacing: .04em; line-height: 1.5; white-space: nowrap; }
+.trow .tlabel { font-family: var(--display); text-transform: uppercase; letter-spacing: .07em; font-size: .82em; font-weight: 600; color: rgba(255, 255, 255, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .tname { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.trow .tname i { font-style: normal; font-weight: 400; font-size: .82em; opacity: .6; padding: 0 .5em; }
+.trow .tname em { font-weight: 400; color: rgba(255, 255, 255, .5); }
+.trow .tscore { font-variant-numeric: tabular-nums; font-size: .9em; white-space: pre; }
+.trow .tstamp { font-family: var(--display); text-transform: uppercase; letter-spacing: .1em; font-weight: 700; font-size: .78em; line-height: 1.45; border: .12em solid currentColor; border-radius: .3em; padding: 0 .45em; white-space: nowrap; }
+.trow .tstamp.court { background: var(--gold); border-color: var(--gold); color: #0b1f33; }
+.trow.live { box-shadow: inset 0 0 0 .1em var(--gold); }
+.trow.played { background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .4); }
+.trow.played .tdchip { opacity: .4; color: #fff; }
+.trow.played .tlabel { color: rgba(255, 255, 255, .35); }
+.trow.played .tname { font-weight: 400; }
+.trow.played .tname .w { color: rgba(255, 255, 255, .62); font-weight: 600; }
+.trow.played .tstamp { color: rgba(255, 255, 255, .6); }
 @media (orientation: portrait) {
   .tboard { font-size: 2.1vw; }
+  .tboard.torder { grid-template-columns: minmax(0, 1fr); font-size: 1.9vw; }
+  .tboard.hasqr, .tboard.n2.hasqr { grid-template-columns: minmax(0, 1fr); }
+  .tqr { justify-self: center; width: 46vw; grid-template-columns: 16vw minmax(0, 1fr); align-items: center; text-align: left; font-size: 2vw; }
+  .tqr b { font-size: 3.4vw; grid-column: 2; } .tqr svg { grid-row: 1 / span 2; grid-column: 1; } .tqr span { font-size: 1.9vw; grid-column: 2; }
   .tboard.n2 { grid-template-columns: minmax(0, 1fr); }
   .tpools.k4, .tpools.k3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tko, .tko.after { grid-template-columns: minmax(0, 1fr); }
   .n2 .tko { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.tm-h .byp { background: #fff3cd; color: #7a5a00; border: 1px solid #e6c65c; border-radius: 5px; padding: 0 7px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ the players' page (t/, tourney-pub.js) */
 body.tpub { --tp-head: #0a2f57; --tp-bg: #f3f6fa; --tp-accent: #0a2f57; --tp-ink: #1c241f; --tp-line: #e4dfd2;
@@ -171,3 +208,31 @@ body.tpub { --tp-head: #0a2f57; --tp-bg: #f3f6fa; --tp-accent: #0a2f57; --tp-ink
   .tpub .tp-teams.two { grid-template-columns: 1fr 1fr; column-gap: 20px; }
 }
 @media (max-width: 359px) { .tpub .tp-divs { grid-template-columns: 1fr; } }
+
+/* typing your own score (the QR code on the TVs) */
+.tpub .tp-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.tpub .tp-fchip { border: 2px solid var(--tp-accent); background: #fff; color: var(--tp-ink); border-radius: 999px; padding: 8px 14px; font: 600 15px/1 Barlow, Arial, sans-serif; min-height: 40px; }
+.tpub .tp-fchip.on { background: var(--tp-accent); color: #fff; }
+.tpub button.tp-pick { display: block; width: 100%; text-align: left; margin: 0 0 10px; padding: 11px 14px; background: #fff; color: inherit; border: 1px solid var(--tp-line); border-left: 7px solid #555; border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05); font: inherit; cursor: pointer; }
+.tpub button.tp-pick:active { transform: scale(.985); }
+.tpub .tp-pick .tp-vs { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.tpub .tp-pick .tp-go { display: block; margin-top: 4px; color: var(--tp-accent); font-weight: 700; font-size: 14px; }
+.tpub .tp-form { background: #fff; border: 1px solid var(--tp-line); border-radius: 12px; padding: 14px; margin-top: 10px; }
+.tpub .tp-frow { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px 60px; gap: 8px; align-items: center; padding: 5px 0; font-size: 16.5px; font-weight: 600; }
+.tpub .tp-frow.cols { font: 600 12px/1.1 "Barlow Condensed", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #7a7466; text-align: center; padding: 0; }
+.tpub .tp-frow input { width: 100%; height: 52px; text-align: center; font: 700 24px/1 Barlow, Arial, sans-serif; border: 2px solid #cfc9b8; border-radius: 9px; background: #fff; padding: 0; color: var(--tp-ink); }
+.tpub .tp-frow input.tb { background: #fffaf0; }
+.tpub .tp-help { margin: 10px 0 0; font-size: 14px; color: #5c574b; }
+.tpub .tp-err { margin: 10px 0 0; padding: 9px 12px; border-radius: 9px; background: #fdecea; color: #8f1d21; font-weight: 600; font-size: 15px; }
+.tpub .tp-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.tpub .tp-btn { border: 0; border-radius: 999px; padding: 13px 22px; font: 700 16px/1 Barlow, Arial, sans-serif; background: var(--tp-accent); color: #fff; min-height: 48px; cursor: pointer; }
+.tpub .tp-btn.ghost { background: #fff; color: var(--tp-accent); border: 2px solid var(--tp-accent); }
+.tpub .tp-btn[disabled] { opacity: .6; }
+.tpub .tp-sure { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: #f1f7f3; border: 1px solid #b9d8c5; font-size: 16px; }
+.tpub .tp-sure b { display: block; font-size: 18px; margin-bottom: 2px; }
+.tpub .tp-thanks { text-align: center; padding: 26px 14px; }
+.tpub .tp-thanks b { display: block; font: 700 30px/1.1 "Barlow Condensed", Arial, sans-serif; text-transform: uppercase; letter-spacing: .03em; color: #1b6b43; margin-bottom: 8px; }
+.tpub a.tp-scorelink { display: block; margin: 14px 0 0; padding: 13px 16px; border-radius: 12px; background: var(--tp-accent); color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; text-align: center; }
+
+.tpub button.tp-back { font: 600 15px/1.2 Barlow, Arial, sans-serif; cursor: pointer; }

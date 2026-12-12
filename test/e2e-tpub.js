@@ -2,6 +2,7 @@
 // Browser check of the tournament's page for players (start tools/mock-server.js first):
 //   node test/e2e-tpub.js
 //   A menu of the divisions with the whole order of play under it; a division opens its own page; results follow.
+//   Players type their own score from the QR code on a TV; the TV's order of play greys out what has been played.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const BASE = 'http://localhost:8787', DB = BASE + '/db';
@@ -21,8 +22,8 @@ const def = { name: 'Test Cup', date: '2026-12-12', courts: 4, teams, theme: { h
     { id: 's1', div: 'w', time: '10:00', label: 'Semifinal 1', a: 't5', b: 't6' },
     { id: 's2', div: 'w', time: '10:00', label: 'Semifinal 2', a: 't7', b: 't8' },
     { id: 'wf', div: 'w', time: '11:00', label: 'Final (star point)', a: W('s1', 'Winner semifinal 1'), b: W('s2', 'Winner semifinal 2') }],
-  boards: [{ id: 'm', name: 'Men', divs: ['m'] }] };
-const head = { name: 'Test Cup', on: true, boards: [{ id: 'm', name: 'Men' }] };
+  boards: [{ id: 'm', name: 'Men', divs: ['m'] }, { id: 'order', name: 'Order of play', order: true }] };
+const head = { name: 'Test Cup', on: true, boards: [{ id: 'm', name: 'Men' }, { id: 'order', name: 'Order of play' }] };
 
 (async () => {
   // (the flags let a test page on another address load this site from localhost, as in e2e-key.js)
@@ -83,8 +84,85 @@ const head = { name: 'Test Cup', on: true, boards: [{ id: 'm', name: 'Men' }] };
   assert.ok((await q.locator('.tp-main').textContent()).includes('1 of 7 matches played'));
   step('results, the pool table and the court show as the director enters them');
 
+  // a player types the score of their own match: the QR code on a division's TV opens the page for it
+  const db = async path => (await fetch(DB + '/' + path + '.json')).json();
+  const tv = async id => { const t = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage(); t.on('pageerror', e => errors.push('tv ' + id + ': ' + e)); await t.goto(BASE + '/tv/?db=' + DB + '&t=' + id); return t; };
+  const tvm = await tv('m');
+  await tvm.waitForSelector('.tqr svg');
+  const link = await tvm.locator('.tqr svg').getAttribute('data-qr');
+  assert.ok(/[?&]d=score\.m$/.test(link), 'the QR code leads to typing a score for that board\'s division: ' + link);
+  assert.ok(await tvm.locator('.tqr svg').evaluate(e => e.getBoundingClientRect().width >= 200), 'and is big enough to scan');
+  assert.ok((await tvm.locator('.tqr').textContent()).includes('Enter your score'));
+  const ph = await page(link);
+  await ph.waitForSelector('.tp-pick');
+  const picks = () => ph.locator('.tp-pick').evaluateAll(a => a.map(x => x.getAttribute('data-pick')));
+  assert.deepEqual(await picks(), ['a2', 'a3'], 'the matches of that division that can be played and have no score');
+  await ph.click('[data-f="all"]');
+  assert.deepEqual(await picks(), ['s1', 's2', 'a2', 'a3'], 'or of every division');
+  await ph.click('[data-pick="s1"]');
+  await ph.waitForSelector('[data-form="s1"]');
+  const fill = async vals => { for (const k of Object.keys(vals)) await ph.fill('[data-in="' + k + '"]', String(vals[k])); };
+  await fill({ '00': 7, '01': 5, '10': 6, '11': 2 }); await ph.click('#check');
+  assert.ok((await ph.locator('.tp-err').textContent()).includes('6-5'), 'a set is first to 6, or 6-5');
+  await fill({ '00': 6, '01': 5, '10': 3, '11': 6 }); await ph.click('#check');
+  assert.ok((await ph.locator('.tp-err').textContent()).includes('super tie-break'), 'one set each needs the super tie-break');
+  assert.equal(await ph.inputValue('[data-in="00"]'), '6', 'what was typed stays');
+  await fill({ '20': 10, '21': 7 }); await ph.click('#check');
+  assert.ok((await ph.locator('#sure').textContent()).includes('Ian Rey / Jon Gil won'), 'it asks before sending');
+  assert.equal(await db('pub/scores/tourney'), null, 'nothing is sent before that');
+  await ph.click('#send');
+  await ph.waitForSelector('#thanks');
+  assert.ok((await ph.locator('#thanks').textContent()).includes('Ian Rey / Jon Gil won 6-5, 3-6, 10-7'));
+  assert.deepEqual((await db('pub/scores/tourney/2026-12-12/s1/p')).sets, [[6, 5], [3, 6], [10, 7]]);
+  assert.ok(!(await db('pub/tourney/m/s1')).w, 'a phone has no admin key: the director\'s results are not touched');
+  assert.ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off a phone');
+  await ph.click('#thanks button');
+  await ph.waitForSelector('.tp-pick');
+  assert.ok(!(await picks()).includes('s1'), 'the match is no longer waiting for a score');
+  step('a player scans the QR code on a TV, picks the match, types the sets, checks and sends the score');
+
+  // every screen follows: the players' page, the order of play on a TV (played = greyed), the director's page
+  const home = await page(BASE + '/t/?db=' + DB);
+  await home.waitForSelector('.tp-row[data-match="s1"].done');
+  assert.ok((await home.locator('.tp-row[data-match="wf"]').textContent()).includes('Rey / Gil'), 'the winner moves on to the final');
+  assert.ok(await home.locator('#toScore').isVisible(), 'the page has a way in to typing a score too');
+  const tvo = await tv('order');
+  await tvo.waitForSelector('.trow[data-match="s1"].played');
+  assert.equal(await tvo.locator('.trow').count(), 7, 'the order of play lists every match');
+  assert.deepEqual(await tvo.locator('.trow.played').evaluateAll(a => a.map(x => x.getAttribute('data-match'))), ['a1', 's1'], 'played matches are greyed');
+  assert.ok((await tvo.locator('.trow[data-match="s1"]').textContent()).includes('Played'));
+  assert.ok((await tvo.locator('.trow[data-match="s1"]').textContent()).includes('6-5'));
+  assert.ok(await tvo.evaluate(() => { const e = document.querySelector('.tboard'); return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; }), 'the whole day fits the screen');
+  assert.equal(await tvo.locator('.tqr').count(), 0);
+  const dir = await page(BASE + '/tourney/?db=' + DB + '#k=test-key');
+  await dir.waitForSelector('.tm[data-match="s1"].done .byp');
+  step('the result shows on the players\' page, on the TV\'s order of play (greyed, "Played") and on the director\'s page');
+
+  // a result typed after the page was opened greys out on the TV by itself; the director can correct a players' score
+  await fetch(DB + '/.json', { method: 'PATCH', body: JSON.stringify({ 'pub/scores/tourney/2026-12-12/s2/p': { sa: 2, sb: 0, at: 9, sets: [[6, 1], [6, 2]], ta: 't7', tb: 't8' }, 'pub/live/tourney/ping': 9 }) });
+  await tvo.waitForSelector('.trow[data-match="s2"].played', { timeout: 15000 });
+  await dir.waitForSelector('.tm[data-match="s2"].done .byp', { timeout: 15000 });
+  await dir.click('[data-edit="s1"]');
+  const ins = dir.locator('.tm[data-match="s1"] input.sc');
+  for (const [i, v] of [[0, 6], [1, 6], [2, ''], [3, 4], [4, 4], [5, '']]) await ins.nth(i).fill(String(v));
+  await dir.click('[data-save="s1"]');
+  await dir.waitForFunction(() => { const c = document.querySelector('.tm[data-match="s1"]'); return c && c.classList.contains('done') && !c.querySelector('.byp') && !c.querySelector('input'); });
+  assert.deepEqual((await db('pub/tourney/m/s1')).sets, [[6, 4], [6, 4]]);
+  assert.equal(await db('pub/scores/tourney/2026-12-12/s1'), null, 'the players\' score is gone: the director\'s is the result');
+  // (an unusual score is kept only when the director presses Save twice)
+  const a2 = dir.locator('.tm[data-match="a2"] input.sc');
+  for (const [i, v] of [[0, 7], [1, 6], [3, 5], [4, 2]]) await a2.nth(i).fill(String(v));
+  await dir.click('[data-save="a2"]');
+  await dir.waitForSelector('.toast');
+  assert.ok((await dir.locator('.toast').textContent()).includes('Press Save again'));
+  assert.equal(await db('pub/tourney/m/a2'), null);
+  await dir.click('[data-save="a2"]');
+  await dir.waitForSelector('.tm[data-match="a2"].done');
+  assert.deepEqual((await db('pub/tourney/m/a2')).sets, [[7, 5], [6, 2]]);
+  step('the TV follows a new score by itself, and the director can correct a score the players typed');
+
   // no tournament on
-  await put({ 'pub/tourney/head/on': false, 'pub/tourney/rev': 3 });
+  await put({ 'pub/tourney/head/on': false, 'pub/tourney/rev': 30 });
   const z = await page(BASE + '/t/?db=' + DB);
   await z.waitForSelector('.tp-empty');
   assert.ok((await z.locator('.tp-empty').textContent()).includes('no tournament'));

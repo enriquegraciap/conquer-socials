@@ -185,6 +185,15 @@ every figure at the top of the file):
 
 Another club gets it by setting `intro: true` in its entry in `docs/config.js`.
 
+## Tournament day
+
+While a tournament is on (`pub/tourney/head` with `on: true`), the iPad shows it in two places: as the first line of
+**Your events**, under its own name, and as a gold **Tournament** button in the top bar of every screen, also while a
+social's night is open. Both open the scoring page (`…/conquer-socials/tourney/`), where every match of the day is
+typed; **Socials** in its top bar goes back. The TVs show a board per division (TV main menu, or Events → TVs), and
+players follow the draws and type their own scores at `go.playcnqr.com/socials?v=tournament`.
+The draw and its rules are in `docs/tourney.js`; the scoring page is `docs/tourney-admin.js`, the players' page `docs/tourney-pub.js`.
+
 ## The night goes on without the organizer's page
 
 Phones send each court's score to `pub/scores/…` (no key). A round is drawn from the night's own seed, so every

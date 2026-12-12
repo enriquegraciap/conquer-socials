@@ -53,6 +53,9 @@
   var FLYERS = '@flyers', SPECIAL = '@special';     // a TV can show one of the two flyer slideshows instead of a social
   var TOUR = '@t:';                                 // "@t:<board>": one board of the tournament day (tourney.js)
   function tourBoards() { return state.tour && state.tour.on ? (state.tour.boards || []) : []; }
+  // The way in to tournament scoring (the director's page), with the admin key carried along.
+  function tourHref() { return S.asset('tourney/') + location.search + (S.getKey() ? '#k=' + encodeURIComponent(S.getKey()) : ''); }
+  function loadTour() { return S.get('pub/tourney/head').then(function (head) { state.tour = head || null; render(); }).catch(function () { /* optional */ }); }
   function showName(id) { var tb = tourBoards().filter(function (b) { return TOUR + b.id === id; })[0]; return tb ? 'the ' + tb.name + ' tournament board' : id === FLYERS ? 'the club flyers' : id === SPECIAL ? 'the special event flyers' : (state.series[id] || {}).name || 'that social'; }
   function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'event'; }
   function teamNameOf(id) { var t = state.session.teams[id]; return t ? t.name : '(removed)'; }
@@ -72,6 +75,7 @@
       state.pairTv = tv;
       history.replaceState(null, '', location.pathname);
     }
+    loadTour();                       // a tournament day shows in the top bar of every screen, not only under Events
     S.get('pub/series').then(function (list) {
       state.series = list || {};
       var want = q.get('s') || S.pref('series');
@@ -304,7 +308,7 @@
 
   // ---- TVs: which event each paired screen shows
   function loadScreens() {
-    S.get('pub/tourney/head').then(function (head) { state.tour = head || null; render(); }).catch(function () { /* optional */ });
+    loadTour();
     return S.get('pub/screens').then(function (all) { state.screens = all || {}; render(); }).catch(function () { /* optional */ });
   }
   function saveScreen(code, patch, done) {
@@ -352,6 +356,7 @@
     return h('div', { class: 'topbar' }, [
       h('h1', null, state.phase === 'night' ? (meta.name || 'Padel Socials') : 'Padel Socials' + (S.club.name ? ' · ' + S.club.name : '')),
       pill, h('span', { class: 'spacer' }), sync,
+      tourBoards().length ? h('a', { class: 'tourlink', id: 'topTourney', href: tourHref() }, 'Tournament') : null,
       state.phase === 'night' ? h('button', { class: 'linkbtn', type: 'button', onclick: function () { state.ui.modal = { type: 'tv' }; render(); } }, 'TV screen') : null,
       state.phase === 'night' ? h('button', { class: 'linkbtn', type: 'button', onclick: function () { state.phase = 'series'; loadScreens(); render(); } }, 'Events') : null
     ]);
@@ -374,21 +379,18 @@
         });
     };
     return h('div', { class: 'wrap' }, [
-      tourBoards().length ? h('div', { class: 'panel', id: 'tourPanel' }, [
-        h('h2', null, [state.tour.name || 'Tournament', h('small', null, 'draws, order of play and results')]),
-        h('p', { class: 'hint', style: 'margin:0 0 10px' }, 'Type each match’s score on the scoring page. The TVs show a board per division: choose it on the TV’s main menu, or under TVs below.'),
-        h('a', { class: 'btn primary', id: 'openTourney', href: S.asset('tourney/') + location.search + (S.getKey() ? '#k=' + encodeURIComponent(S.getKey()) : ''),
-          style: 'display:inline-flex;align-items:center;text-decoration:none' }, 'Open tournament scoring')
-      ]) : null,
-      ids.length ? h('div', { class: 'panel' }, [
+      ids.length || tourBoards().length ? h('div', { class: 'panel' }, [
         h('h2', null, 'Your events'),
-        h('div', { class: 'serieslist' }, ids.map(function (id) {
+        h('div', { class: 'serieslist' }, (tourBoards().length ? [h('div', { class: 'seriesrow tour', id: 'tourPanel' }, [
+          h('a', { class: 'btn primary', id: 'openTourney', href: tourHref() }, [state.tour.name || 'Tournament', h('span', { class: 'hint' }, '  Tournament: scoring, draws and order of play')])
+        ])] : []).concat(ids.map(function (id) {
           return h('div', { class: 'seriesrow' }, [
             btn([state.series[id].name, h('span', { class: 'hint' }, '  ' + E.formatOf(state.series[id].format).name)], '', function () { openSeries(id); }, { 'data-open': id }),
             btn('Flyer', 'small', function () { state.ui.modal = { type: 'look', id: id }; render(); }, { 'data-look': id }),
             btn('Rename', 'small', function () { state.ui.modal = { type: 'renameSeries', id: id, name: state.series[id].name }; state.ui.focus = 'seriesName'; render(); }, { 'data-rename': id })
           ]);
-        }))
+        }))),
+        tourBoards().length ? h('p', { class: 'hint', style: 'margin:10px 0 0' }, 'Tournament: type each match’s score on its scoring page. The TVs show a board per division: choose it on the TV’s main menu, or under TVs below.') : null
       ]) : null,
       h('div', { class: 'panel' }, [
         h('h2', null, ids.length ? 'Add another event' : 'Name your first event'),

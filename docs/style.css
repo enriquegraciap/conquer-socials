@@ -174,6 +174,11 @@ table.board td.pts { font-family: var(--display); font-size: 24px; font-weight: 
 .prevhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
 .prevhead h2 { margin: 0; }
 .seriesrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+/* a tournament day: the first line of the list, and a way in from the top bar of every screen */
+.seriesrow.tour { grid-template-columns: minmax(0, 1fr); }
+.seriesrow.tour a.btn { display: flex; align-items: center; flex-wrap: wrap; text-decoration: none; min-height: 56px; font-size: 19px; }
+.seriesrow.tour a.btn .hint { color: #fff; opacity: .85; white-space: pre-wrap; }
+.topbar a.tourlink { background: var(--gold); color: var(--ink); text-decoration: none; font-weight: 700; font-size: 15px; padding: 6px 14px; border-radius: 999px; }
 /* Flyer and look, per social */
 .flyslot { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; }
 .flyslot .pic { background: #0b1c2e; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #6f8aa8; font-size: 14px; }

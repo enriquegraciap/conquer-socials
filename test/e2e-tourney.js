@@ -34,6 +34,15 @@ const head = { name: 'Test Cup', on: true, boards: def.boards.map(b => ({ id: b.
   // the socials page has a way in, and it carries the admin key along
   const home = await page(BASE + '/?db=' + DB + '#k=test-key');
   await home.waitForSelector('#openTourney');
+  // the tournament is the first line of "Your events", by its own name, and in the top bar
+  assert.ok((await home.locator('.serieslist > .seriesrow').first().textContent()).includes('Test Cup'), 'the tournament is the first of the events');
+  assert.equal(await home.locator('.topbar #topTourney').count(), 1, 'the top bar has a way in');
+  // ... and it stays in the top bar while a social's night is open
+  await home.click('[data-open="s1"]');
+  await home.waitForSelector('.topbar #topTourney');
+  assert.ok(/\/tourney\/.*#k=test-key$/.test(await home.locator('#topTourney').getAttribute('href')), 'with the admin key carried along');
+  await home.click('.topbar >> text=Events');
+  await home.waitForSelector('#openTourney');
   await home.click('#openTourney');
   await home.waitForSelector('.tm');
   assert.ok(/\/tourney\//.test(home.url()), 'the scoring page opened');

@@ -318,7 +318,7 @@
       tq.busy = false;
       if (st.mode !== 'tourney' || tq.board !== board) return;
       st.lastOk = Date.now();
-      tq.def = x.def; tq.res = x.res; tq.rev = x.stamp;
+      tq.def = x.def; tq.res = x.res; tq.rev = x.stamp; tq.raffle = x.raffle;
       tourDraw();
     }).catch(function () { tq.busy = false; });
   }
@@ -340,6 +340,7 @@
     if (b) tq.name = b.name;
     tq.sub = tq.def.name || '';
     barTitle();
+    if (b && b.raffle) { raffleShow(); return; }
     // a division board carries the QR code players scan to type their own score (straight to that board's divisions)
     var qr = b && !b.order && (b.divs || []).length ? qrSvg(S.link('tournament', { d: ['score'].concat(b.divs).join('.') }), 2) : null;
     var el = TT.board(tq.def, tq.res, showing, { qr: qr });
@@ -374,6 +375,56 @@
     }
   }
   window.addEventListener('resize', function () { if (st.mode === 'tourney' && tq.def) tourDraw(); });
+  // The raffle: a wheel with a slice per ticket. The director's iPad draws a ticket (pub/tourney/raffle/draws); this
+  // screen sees the new draw, spins the wheel onto that ticket and shows the winner. The ticket is off the wheel
+  // from the next spin on; a draw taken back puts it on again.
+  var XMAS = { wheel: [['#b3202a', '#ffffff'], ['#fbf7ee', '#1d2a22'], ['#0f6b3f', '#ffffff'], ['#e2b84a', '#1d2a22']], ink: '#062717', pale: '#e2b84a', mid: '#fffbe0' };
+  var rf = { el: null, key: '', shown: 0, busy: false, R: null, rot: null, now: null, count: null, wins: null };
+  function raffleWheel(upto) {
+    var R = rf.R, gone = {};
+    R.draws.slice(0, upto).forEach(function (d) { gone[d.i] = true; });
+    var on = R.order.filter(function (i) { return !gone[i]; });
+    rf.rot.style.transition = 'none'; rf.rot.style.transform = 'rotate(0deg)';
+    rf.rot.innerHTML = wheelSvg(on.map(function (i) { return R.tickets[i]; }), 'l', XMAS, on.length > 30 ? 1.3 : 1);
+    return on;
+  }
+  function raffleSide(won) {
+    var R = rf.R, left = R.tickets.length - rf.shown, last = rf.shown ? R.draws[rf.shown - 1] : null;
+    rf.count.textContent = left + (left === 1 ? ' ticket' : ' tickets') + ' in the wheel';
+    rf.now.className = 'rfnow' + (last ? ' won' : '') + (won ? ' pop' : '');
+    rf.now.replaceChildren(h('small', null, last ? (rf.shown > 1 ? 'Winner ' + rf.shown : 'Winner') : 'Good luck!'), h('b', null, last ? last.name : 'Who will it be?'));
+    rf.wins.replaceChildren.apply(rf.wins, R.draws.slice(0, rf.shown).map(function (d, k) { return h('div', 'rfwin', [h('span', 'tmedal', k + 1), h('span', null, d.name)]); }));
+  }
+  function raffleShow() {
+    var R = TT.raffle(tq.raffle), key = R.title + '|' + R.tickets.join('|'), alive = rf.el && document.body.contains(rf.el);
+    rf.R = R;
+    if (!alive || rf.key !== key || R.draws.length < rf.shown) {             // first time here, other tickets, or a draw taken back: at rest
+      rf.key = key; rf.shown = R.draws.length; rf.busy = false;
+      rf.rot = h('div', 'rfrot'); rf.now = h('div', 'rfnow'); rf.count = h('div', 'rfcount'); rf.wins = h('div', 'rfwins');
+      rf.el = h('div', 'tboard traffle', [h('div', 'rfwheel', [rf.rot, h('div', 'rfptr')]), h('div', 'rfside', [h('div', 'rftitle', R.title), rf.count, rf.now, rf.wins])]);
+      root.replaceChildren(rf.el);
+      raffleWheel(rf.shown); raffleSide(false);
+      return;
+    }
+    if (!rf.busy && R.draws.length > rf.shown) raffleSpin();
+  }
+  function raffleSpin() {
+    var el = rf.el, n = rf.shown, d = rf.R.draws[n], on = raffleWheel(n), k = on.indexOf(d.i), step = 360 / Math.max(on.length, 1);
+    if (k < 0) { rf.shown = n + 1; raffleSide(false); return; }
+    rf.busy = true;
+    rf.now.className = 'rfnow spin';
+    rf.now.replaceChildren(h('small', null, 'Drawing ticket ' + (n + 1)), h('b', null, 'Spinning\u2026'));
+    void rf.rot.offsetWidth;                                                 // (the wheel is at rest before it starts to turn)
+    var off = (Math.random() - 0.5) * step * 0.6;
+    rf.rot.style.transition = 'transform 9s cubic-bezier(.1, .6, .08, 1)';
+    rf.rot.style.transform = 'rotate(' + (360 * 8 - k * step + off).toFixed(2) + 'deg)';
+    setTimeout(function () {
+      if (rf.el !== el) return;
+      rf.shown = n + 1; rf.busy = false;
+      raffleSide(true);
+      setTimeout(function () { if (rf.el === el && !rf.busy && rf.R.draws.length > rf.shown && document.body.contains(el)) raffleSpin(); }, 7000);
+    }, 9400);
+  }
   // The boards this screen goes through and for how long each, or null when it stays on its own board.
   function tourTurns() {
     var boards = (tq.def && tq.def.boards) || [], list = tq.def && tq.def.rotate;
@@ -1397,11 +1448,12 @@
   var WHEEL_COLOURS = [['#12508f', '#ffffff'], ['#f4b63f', '#0e2238'], ['#0a2f57', '#ffffff'], ['#f3ead6', '#0e2238'], ['#1f8a7a', '#ffffff'], ['#e2604a', '#ffffff']];
   function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   // side 'l': a name reads outwards and stops under a pointer at 3 o'clock. side 'r': the mirror image, pointer at 9 o'clock.
-  function wheelSvg(names, side) {
+  // (pal: its own colours, { wheel, ink, pale, mid }; boost: bigger letters for a wheel with very many names)
+  function wheelSvg(names, side, pal, boost) {
     var n = Math.max(names.length, 1), step = 360 / n, half = step / 2 * Math.PI / 180, flip = side === 'r', R = 100;
-    var th = st.theme, cols = th ? th.wheel : WHEEL_COLOURS, dark = th ? th.ink : '#071a30';
+    var th = pal || st.theme, cols = th ? th.wheel : WHEEL_COLOURS, dark = th ? th.ink : '#071a30';
     var out = ['<svg viewBox="-112 -112 224 224" aria-hidden="true"><circle r="111" fill="' + (th ? th.ink : '#0e2238') + '"/><circle r="108" fill="' + (th ? th.pale : '#f4b63f') + '"/><circle r="' + (R + 1.5) + '" fill="' + dark + '"/>'];
-    var chord = n <= 2 ? 60 : 2 * 62 * Math.sin(half), fs0 = Math.min(19, chord * 0.6), room = 62, em = 0.37;
+    var chord = n <= 2 ? 60 : 2 * 62 * Math.sin(half), fs0 = Math.min(19, chord * 0.6 * (boost || 1)), room = 62, em = 0.37;
     for (var i = 0; i < n; i++) {
       var col = cols[i % cols.length];
       if (n > 1 && i === n - 1 && i % cols.length === 0) col = cols[3];      // never the same colour as its neighbour

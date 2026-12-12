@@ -29,6 +29,7 @@
  * a match in play (the director pressed its court) yellow with the court's number.
  * A board with podium: true shows who finished 1st, 2nd and 3rd in every division (a division's podium: three lists
  * of refs, see placeOf). def.show: { <board>: <board> } sends the TVs that were given one board to another.
+ * A board with raffle: true is the raffle's wheel (pub/tourney/raffle, see raffle below); the TV page draws it.
  * def.rotate: [{ id, s }] makes every division's TV take turns through those boards (s seconds each; the id "own"
  * is the TV's own board); the TV that was given the order-of-play board stays on it.
  */
@@ -87,12 +88,40 @@
   // Everything a screen needs, in one go. stamp changes whenever a result does (the director's or a player's).
   function load(S) {
     var soft = function (p) { return S.get(p).catch(function () { return null; }); };
-    return Promise.all([S.get(PATH + '/head'), S.get(PATH + '/def'), S.get(PATH + '/m'), S.get(PATH + '/rev'), soft(SUB), soft(PING)]).then(function (x) {
-      return { head: x[0], def: x[1], raw: x[2] || {}, res: merge(x[1], x[2] || {}, x[4]), rev: x[3], stamp: String(x[3]) + ':' + String(x[5]) };
+    return Promise.all([S.get(PATH + '/head'), S.get(PATH + '/def'), S.get(PATH + '/m'), S.get(PATH + '/rev'), soft(SUB), soft(PING), soft(PATH + '/raffle')]).then(function (x) {
+      return { head: x[0], def: x[1], raw: x[2] || {}, res: merge(x[1], x[2] || {}, x[4]), rev: x[3], stamp: String(x[3]) + ':' + String(x[5]), raffle: x[6] || null };
     });
   }
   function stamp(S) {
     return Promise.all([S.get(PATH + '/rev'), S.get(PING).catch(function () { return null; })]).then(function (x) { return String(x[0]) + ':' + String(x[1]); });
+  }
+
+  // The raffle (pub/tourney/raffle): { title, tickets: [a name per ticket; someone with three tickets is there three
+  // times], draws: [{ i: the ticket's index, at }] }. A ticket is drawn once; its owner's other tickets stay in.
+  // Returns the draws in order (with the name), the tickets still in (left), and the order the tickets sit around
+  // the wheel (always the same, with one person's tickets apart from each other where that is possible).
+  function raffle(r) {
+    r = r || {};
+    var tickets = (Array.isArray(r.tickets) ? r.tickets : []).map(function (x) { return String(x === null || x === undefined ? '' : x); });
+    var raw = r.draws || {}, keys = Object.keys(raw).filter(function (k) { return raw[k]; }).sort(function (x, y) { return Number(x) - Number(y); });
+    var gone = {}, draws = [];
+    keys.forEach(function (k) {
+      var i = Number(raw[k].i);
+      if (!(i >= 0) || i >= tickets.length || gone[i]) return;
+      gone[i] = true; draws.push({ i: i, name: tickets[i], at: Number(raw[k].at) || 0, key: k });
+    });
+    var left = [], order = [];
+    tickets.forEach(function (n, i) { order.push(i); if (!gone[i]) left.push(i); });
+    var mix = function (i) { return (Math.imul(i + 1, 2654435761) >>> 0); };
+    order.sort(function (x, y) { return mix(x) - mix(y); });
+    for (var k = 1; k < order.length; k++) {
+      if (tickets[order[k]] !== tickets[order[k - 1]]) continue;
+      for (var j = k + 1; j < order.length; j++) {
+        if (tickets[order[j]] !== tickets[order[k - 1]] && tickets[order[j]] !== tickets[order[k + 1 < j ? k + 1 : k]]) { var t = order[k]; order[k] = order[j]; order[j] = t; break; }
+      }
+    }
+    var next = keys.length ? Number(keys[keys.length - 1]) + 1 : 0;
+    return { title: r.title || 'Raffle', tickets: tickets, draws: draws, left: left, order: order, next: next };
   }
 
   function compute(def, res) {
@@ -371,7 +400,7 @@
       qr ? el('aside', 'tqr', [el('b', null, 'Enter your score here'), qr, el('span', null, 'Match finished? Scan with your phone camera and type the score.')]) : null]);
   }
 
-  var T = { PATH: PATH, SUB: SUB, PING: PING, compute: compute, winnerOf: winnerOf, checkSets: checkSets, subKey: subKey, merge: merge, load: load, stamp: stamp, minutes: minutes, clock: clock, board: board, placeOf: placeOf };
+  var T = { PATH: PATH, SUB: SUB, PING: PING, compute: compute, winnerOf: winnerOf, checkSets: checkSets, subKey: subKey, merge: merge, load: load, stamp: stamp, minutes: minutes, clock: clock, board: board, placeOf: placeOf, raffle: raffle };
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
   root.Tourney = T;
 })(typeof self !== 'undefined' ? self : this);

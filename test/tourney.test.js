@@ -143,3 +143,17 @@ test('a score typed by the players counts until the director types one; a bad on
   assert.ok(!c.byId.a2.done, 'another day\'s scores are not this tournament\'s');
   assert.equal(T.subKey({ date: '2026-12-12' }), '2026-12-12'); assert.equal(T.subKey({}), 'day');
 });
+
+test('raffle: a ticket is drawn once, its owner stays in with the other tickets, and the wheel order never changes', () => {
+  const tickets = ['Ana', 'Bea', 'Bea', 'Bea', 'Cai', 'Dee', 'Dee'];
+  const fresh = T.raffle({ title: 'Rackets', tickets });
+  assert.equal(fresh.left.length, 7);
+  assert.equal(fresh.next, 0);
+  assert.deepEqual(fresh.order.slice().sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6], 'every ticket has its slice');
+  const after = T.raffle({ tickets, draws: [{ i: 2, at: 1 }, { i: 2, at: 2 }, null, { i: 5, at: 3 }] });
+  assert.deepEqual(after.draws.map(d => d.name), ['Bea', 'Dee'], 'the same ticket cannot be drawn twice');
+  assert.deepEqual(after.left, [0, 1, 3, 4, 6], 'Bea and Dee stay in with their other tickets');
+  assert.equal(after.next, 4, 'the next draw goes after the last one');
+  assert.deepEqual(after.order, fresh.order);
+  assert.equal(T.raffle(null).tickets.length, 0);
+});

@@ -36,7 +36,7 @@
   // ---------------------------------------------------------------- data
   function load() {
     return T.load(S).then(function (x) {
-      st.def = x.def; st.res = x.res; st.rev = x.stamp; st.loaded = true; st.error = '';
+      st.def = x.def; st.res = x.res; st.rev = x.stamp; st.raffle = x.raffle; st.loaded = true; st.error = '';
       render();
     }).catch(function () { st.error = 'No connection to the database. Trying again…'; render(); });
   }
@@ -234,6 +234,7 @@
     var busy = {}, courts = (st.def && st.def.courts) || 7;
     c.matches.forEach(function (m) { if (!m.done && m.court > 0 && m.a.id && m.b.id && !busy[m.court]) busy[m.court] = m; });
     return h('div', { class: 'wrap' }, [
+      rafflePanel(),
       h('div', { class: 'panel tfilter' }, [
         h('div', { class: 'tchips' }, [chip('all', 'All divisions')].concat(divs.map(function (d) { return chip(d.id, d.name, d.color); }))),
         h('div', { class: 'row' }, [
@@ -257,6 +258,42 @@
       !shown.length ? h('div', { class: 'panel' }, 'Every match here is finished.') : null,
       tvPanel(),
       teamsPanel(c)
+    ]);
+  }
+  // The raffle: one press draws a ticket. The TV showing the raffle spins its wheel onto it; the ticket is then out
+  // (someone with more tickets stays in with the others). The name shows here once the wheel has stopped.
+  var SPIN_MS = 11000;
+  function rafflePanel() {
+    var R = T.raffle(st.raffle);
+    if (!R.tickets.length) return null;
+    var spinning = (st.rfUntil || 0) > Date.now();
+    var draw = function () {
+      var now = T.raffle(st.raffle);
+      if (!now.left.length || (st.rfUntil || 0) > Date.now() || st.saving) return;
+      var x = new Uint32Array(1);
+      (window.crypto || window.msCrypto).getRandomValues(x);
+      var up = {};
+      up['raffle/draws/' + now.next] = { i: now.left[Math.floor(x[0] / 4294967296 * now.left.length)], at: Date.now() };
+      st.rfUntil = Date.now() + SPIN_MS;
+      setTimeout(render, SPIN_MS + 100);
+      write(up);
+    };
+    var undo = function () {
+      var now = T.raffle(st.raffle), last = now.draws[now.draws.length - 1];
+      if (!last || !window.confirm('Take back the last draw (' + last.name + ')? That ticket goes back in the wheel.')) return;
+      var up = {};
+      up['raffle/draws/' + last.key] = null;
+      write(up);
+    };
+    return h('div', { class: 'panel traf', id: 'traffle' }, [
+      h('h2', null, [R.title, h('small', null, R.left.length + ' of ' + R.tickets.length + ' tickets in the wheel')]),
+      h('div', { class: 'row' }, [
+        btn(spinning ? 'The wheel is spinning on the TV\u2026' : !R.left.length ? 'No tickets left' : R.draws.length ? 'Draw the next ticket' : 'Draw a ticket', 'primary trafbtn', draw, { id: 'rfdraw', disabled: spinning || !R.left.length || !!st.saving }),
+        R.draws.length && !spinning ? btn('Take back the last draw', 'small', undo, { id: 'rfundo' }) : null]),
+      R.draws.length ? h('ol', { class: 'trafwins', id: 'rfwins' }, R.draws.map(function (d, k) {
+        return h('li', null, spinning && k === R.draws.length - 1 ? h('em', null, 'On the wheel now\u2026') : d.name);
+      })) : null,
+      h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'Each press spins the wheel on the TV that shows the raffle and takes that ticket out. Someone with more than one ticket stays in with the others.')
     ]);
   }
   function tvPanel() {

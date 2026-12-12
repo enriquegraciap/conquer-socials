@@ -44,6 +44,11 @@
 .tteam { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--rule); font-size: 17px; }
 @media (max-width: 520px) { .tms { grid-template-columns: minmax(0, 1fr); } .tm-r { grid-template-columns: minmax(0, 1fr) 46px 46px 54px; font-size: 16px; } }
 
+.traf { border: 2px solid #e2b84a; }
+.trafbtn { font-size: 22px; padding: 16px 26px; min-height: 60px; }
+.trafwins { margin: 12px 0 0; padding-left: 28px; font-size: 22px; font-weight: 700; line-height: 1.5; }
+.trafwins em { font-weight: 400; color: var(--muted, #667); }
+
 /* ------------------------------------------------------------------ the board on a TV (sizes follow the board's own font size) */
 .tboard { height: 100%; padding: 1em 1.5em max(2.6em, 6.6vmin); font-size: 1.3vw; display: grid; gap: 1.4em; align-content: start; color: #fff; overflow: hidden; }
 .tboard.n2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -148,10 +153,10 @@
 /* the champions of every division on one screen, dressed for Christmas: lights along the top, snow falling behind the cards */
 .tboard.twin { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.1em 1.3em; align-content: center; position: relative; padding-top: 2.4em;
   background: radial-gradient(120% 90% at 50% 0, #1a6a45 0, #0b3d26 55%, #062717 100%); }
-.twin::before { content: ''; position: absolute; left: 0; right: 0; top: .5em; height: .9em; pointer-events: none;
+.twin::before, .traffle::before { content: ''; position: absolute; left: 0; right: 0; top: .5em; height: .9em; pointer-events: none;
   background: radial-gradient(circle, #ff5a4f 0, #ff5a4f .3em, transparent .36em) 0 0 / 6em 100%, radial-gradient(circle, #ffd24a 0, #ffd24a .3em, transparent .36em) 1.5em 0 / 6em 100%,
     radial-gradient(circle, #8ff09a 0, #8ff09a .3em, transparent .36em) 3em 0 / 6em 100%, radial-gradient(circle, #fff 0, #fff .3em, transparent .36em) 4.5em 0 / 6em 100%; }
-.twin::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; opacity: .55; animation: twsnow 16s linear infinite;
+.twin::after, .traffle::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; opacity: .55; animation: twsnow 16s linear infinite;
   background: radial-gradient(circle, #fff 0, #fff .09em, transparent .12em) 0 0 / 7em 7em, radial-gradient(circle, #fff 0, #fff .14em, transparent .17em) 3em 4em / 11em 9em,
     radial-gradient(circle, #fff 0, #fff .07em, transparent .1em) 5em 1.5em / 5em 6em; }
 @keyframes twsnow { to { background-position: 0 7em, 3em 13em, 5em 7.5em; } }
@@ -175,6 +180,27 @@
 .twfinal.live b { color: #3a2b00; background: #ffd23f; }
 .twfinal .tname { max-width: 100%; font-size: 1.25em; }
 .twfinal i { font-style: normal; font-size: .85em; color: #8a7440; line-height: 1; }
+/* the raffle: a wheel with a slice per ticket, the winner beside it (the champions screen's Christmas look) */
+.tboard.traffle { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0 3.5vw; align-items: center; position: relative; padding: 2.4em 3vw max(2.6em, 6.6vmin);
+  background: radial-gradient(120% 90% at 50% 0, #1a6a45 0, #0b3d26 55%, #062717 100%); }
+.rfwheel { position: relative; z-index: 1; width: 74vh; height: 74vh; max-width: 50vw; max-height: 50vw; filter: drop-shadow(0 1.4vmin 2.4vmin rgba(0, 0, 0, .5)); }
+.rfrot { width: 100%; height: 100%; will-change: transform; }
+.rfrot svg { display: block; width: 100%; height: 100%; }
+.traffle text { font-family: var(--display); font-weight: 700; }
+.rfptr { position: absolute; z-index: 2; top: 50%; right: -3vmin; width: 0; height: 0; transform: translateY(-50%); border: 2.6vmin solid transparent; border-right: 5.4vmin solid #fff; border-left-width: 0; filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .6)); }
+.rfside { position: relative; z-index: 1; min-width: 0; display: grid; gap: 1.1em; align-content: center; justify-items: center; text-align: center; color: #fff; }
+.rftitle { font-family: var(--display); font-size: 3.6em; line-height: 1; text-transform: uppercase; letter-spacing: .08em; color: #ffd24a; text-shadow: .06em .08em 0 rgba(3, 20, 12, .8); }
+.rfcount { font-family: var(--display); font-size: 1.3em; text-transform: uppercase; letter-spacing: .2em; color: #d9eadf; }
+.rfnow { width: 100%; min-height: 8.2em; display: grid; align-content: center; gap: .2em; padding: .8em 1em; background: #fbf7ee; color: #1d2a22; border: .2em solid #e2b84a; border-radius: 1em; box-shadow: 0 .4em 1.2em rgba(0, 0, 0, .45); }
+.rfnow small { font-family: var(--display); font-size: 1.3em; text-transform: uppercase; letter-spacing: .22em; color: #8a7440; }
+.rfnow b { font-size: 2.6em; line-height: 1.1; color: #5c6a60; overflow-wrap: break-word; min-width: 0; }
+.rfnow.won b { font-size: 3.8em; color: #8f1d21; }
+.rfnow.spin b { color: #0f6b3f; }
+.rfnow.pop { animation: rfpop .8s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes rfpop { from { transform: scale(.5); opacity: 0; } }
+.rfwins { display: grid; gap: .45em; justify-items: start; }
+.rfwin { display: flex; align-items: center; gap: .7em; font-size: 1.5em; font-weight: 700; }
+.rfwin .tmedal { font-size: .8em; }
 @media (orientation: portrait) {
   .tboard { font-size: 2.1vw; }
   .tboard.torder { grid-template-columns: minmax(0, 1fr); font-size: 1.9vw; }
@@ -182,6 +208,7 @@
   .tqr { justify-self: center; width: 46vw; grid-template-columns: 16vw minmax(0, 1fr); align-items: center; text-align: left; font-size: 2vw; }
   .tqr b { font-size: 3.4vw; grid-column: 2; } .tqr svg { grid-row: 1 / span 2; grid-column: 1; } .tqr span { font-size: 1.9vw; grid-column: 2; }
   .tboard.n2 { grid-template-columns: minmax(0, 1fr); }
+  .tboard.traffle { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 2em; justify-items: center; } .rfwheel { width: 80vw; height: 80vw; max-width: none; max-height: none; }
   .tboard.twin { grid-template-columns: minmax(0, 1fr); } .twcard, .twcard:nth-of-type(4) { grid-column: auto; }
   .tpools.k4, .tpools.k3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tko, .tko.after { grid-template-columns: minmax(0, 1fr); }

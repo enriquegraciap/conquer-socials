@@ -163,6 +163,15 @@ const head = { name: 'Test Cup', on: true, boards: def.boards.map(b => ({ id: b.
   await tv2.waitForFunction(() => document.getElementById('bartitle').textContent === 'Men', null, { timeout: 20000 });
   step('the TV menu lists the boards first, and a TV can be sent to a board from the socials page');
 
+  // def.send hands a board's TVs over to a social, once
+  await fetch(DB + '/.json', { method: 'PATCH', body: JSON.stringify({ 'gate/test-key': Date.now(), 'pub/tourney/def/send': { m: { series: 's1', at: 5 } }, 'pub/tourney/rev': 604 }) });
+  await tv2.waitForFunction(() => !document.body.classList.contains('mode-tourney') && /Taco Tuesday/.test(document.body.textContent), null, { timeout: 20000 });
+  await adm.fill('#tvCode', code); await adm.selectOption('#tvEvent', '@t:m'); await adm.click('#addTv');
+  await tv2.waitForFunction(() => document.getElementById('bartitle').textContent === 'Men', null, { timeout: 20000 });
+  await tv2.waitForTimeout(5000);
+  assert.equal(await tv2.locator('#bartitle').textContent(), 'Men', 'the board can be chosen on that TV again: the hand-over counts once');
+  step('a board\'s TVs can be handed over to a social');
+
   // when the tournament is switched off, the TV goes back to its menu and the buttons are gone
   await fetch(DB + '/.json', { method: 'PATCH', body: JSON.stringify({ 'gate/test-key': Date.now(), 'pub/tourney/head/on': false }) });
   const tv3 = await page(BASE + '/tv/?db=' + DB, { width: 1280, height: 720 });

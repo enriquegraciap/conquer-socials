@@ -329,6 +329,11 @@
   function tourDraw() {
     if (st.mode !== 'tourney') return;
     if (!tq.def) { root.replaceChildren(message(tq.name, 'The tournament has not been set up yet.')); return; }
+    // def.send hands the TVs of one board over to a social ({ <board>: { series, at } }): the tournament is over and
+    // that screen is needed for tonight. It counts once, like a choice made on the admin page, so the board can be
+    // picked on that TV again later.
+    var go = tq.def.send && tq.def.send[tq.board];
+    if (go && go.series && st.series[go.series] && String(go.at || 0) !== S.pref('tvSendAt')) { S.pref('tvSendAt', String(go.at || 0)); choose(go.series); return; }
     // def.show sends the TVs of one board to another (the day is over: the division screens show the champions)
     var sent = tq.def.show && tq.def.show[tq.board];
     if (!sent || !(tq.def.boards || []).some(function (x) { return x.id === sent; })) sent = '';

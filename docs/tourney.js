@@ -28,7 +28,8 @@
  * A board with order: true is the order of play for the whole day (the director's guide): played matches greyed,
  * a match in play (the director pressed its court) yellow with the court's number.
  * A board with podium: true shows who finished 1st, 2nd and 3rd in every division (a division's podium: three lists
- * of refs, see placeOf). def.show: { <board>: <board> } sends the TVs that were given one board to another.
+ * of refs, see placeOf). def.show: { <board>: <board> } sends the TVs that were given one board to another;
+ * def.send: { <board>: { series, at } } hands them over to a social, once.
  * A board with raffle: true is the raffle's wheel (pub/tourney/raffle, see raffle below); the TV page draws it.
  * def.rotate: [{ id, s }] makes every division's TV take turns through those boards (s seconds each; the id "own"
  * is the TV's own board); the TV that was given the order-of-play board stays on it.

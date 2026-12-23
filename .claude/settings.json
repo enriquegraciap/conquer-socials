@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "mcp__Conquer_GoHighLevel_CRM",
-      "mcp__Make"
+      "mcp__Make",
+      "mcp__Make__*",
+      "mcp__Make__scenario_run"
     ],
     "ask": [
       "mcp__Make__scenarios_delete",
@@ -18,7 +20,21 @@
       "mcp__Make__scenario-labels_delete",
       "mcp__Make__scenario-custom-properties_delete",
       "mcp__Make__credential-requests_delete",
-      "mcp__Make__credential-requests_credential-delete"
+      "mcp__Make__credential-requests_credential-delete",
+      "mcp__Make__scenario_delete",
+      "mcp__Make__data_store_delete",
+      "mcp__Make__data_store_record_delete",
+      "mcp__Make__data_structure_delete",
+      "mcp__Make__scenario_folder_delete",
+      "mcp__Make__scenario_label_delete",
+      "mcp__Make__scenario_note_delete",
+      "mcp__Make__organization_delete",
+      "mcp__Make__team_delete",
+      "mcp__Make__function_delete",
+      "mcp__Make__custom_app_delete",
+      "mcp__Make__custom_role_delete",
+      "mcp__Make__toolbox_delete",
+      "mcp__Make__toolbox_key_revoke"
     ]
   }
 }

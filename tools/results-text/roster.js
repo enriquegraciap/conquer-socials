@@ -15,11 +15,13 @@ const seen = {}, sessions = [];
 if (!sessions.length) return search('PlayByPoint has no session of "' + input.program + '" on that day');
 const at = mins(input.start);
 sessions.sort((a, b) => at >= 0 ? Math.abs(mins(a.start_time) - at) - Math.abs(mins(b.start_time) - at) : 0);
-const session = sessions[0], ids = [], got = {};
+const session = sessions[0], ids = [], got = {}, twice = {};
 // every page of sign-ups that was read (e1, e2, ...): the program's whole history, so tonight's can be on any of them
 const pages = Object.keys(input).filter(k => /^e\d+$/.test(k)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).map(k => parse(input[k], {}) || {});
 pages.forEach(p => (p.enrollments || []).forEach(e => {
-  if (!e || !e.customer_id || got[e.customer_id] || (e.session_ids || []).indexOf(session.id) < 0) return;
+  if (!e || !e.customer_id || (e.session_ids || []).indexOf(session.id) < 0) return;
+  // one account that signed up more than once (a player booking spots for friends): each extra spot is a guest
+  if (got[e.customer_id]) { twice[e.customer_id] = (twice[e.customer_id] || 0) + 1; return; }
   got[e.customer_id] = true; ids.push(e.customer_id);
 }));
 // still more sign-ups after the last page that was read: the roster may be short of some players
@@ -36,6 +38,6 @@ if (recent.length) pages.forEach(p => (p.enrollments || []).forEach(e => {
   got[e.customer_id] = true; earlier.push(e.customer_id);
 }));
 const more = earlier.slice(0, 60);
-return { roster: 'yes', paths: ids.concat(more).map(id => 'customers/' + id).join('|'), count: String(ids.length), prime: ids.join('|'), earlier: String(more.length),
+return { roster: 'yes', paths: ids.concat(more).map(id => 'customers/' + id).join('|'), count: String(ids.length), prime: ids.join('|'), guests: Object.keys(twice).map(id => id + ':' + twice[id]).join('|'), earlier: String(more.length),
   note: 'Matched with the PlayByPoint roster of the ' + session.start_time + ' session that day (' + ids.length + ' signed up)' +
     (more.length ? ', then with the rosters of the ' + (recent.length === 1 ? 'session' : recent.length + ' sessions') + ' before it.' : '.') + cut };

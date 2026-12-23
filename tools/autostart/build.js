@@ -66,7 +66,7 @@ one.push(M(70, 'builtin:BasicFeeder', 'Each player', { parameters: {}, mapper: {
 one.push(M(71, 'http:ActionSendData', 'PlayByPoint customer', pbp('var.input.club', '{{70.value}}'), { follows: 70 }));
 one.push(M(72, 'util:TextAggregator', 'All players', { parameters: { feeder: 70, rowSeparator: '\n' }, mapper: { value: '{{toString(71.data)}}' } }, { follows: 71 }));
 one.push(M(80, 'code:ExecuteCode', 'Register them and start the night', code(9, { club: '{{var.input.club}}', series: '{{var.input.series}}', engine_src: '{{toString(2.data)}}',
-  series_raw: '{{toString(3.data)}}', live_raw: '{{toString(4.data)}}', prev_raw: '{{toString(5.data)}}', results_raw: '{{toString(6.data)}}', pool: '{{72.text}}', prime: '{{ifempty(60.result.prime; "")}}',
+  series_raw: '{{toString(3.data)}}', live_raw: '{{toString(4.data)}}', prev_raw: '{{toString(5.data)}}', results_raw: '{{toString(6.data)}}', pool: '{{72.text}}', prime: '{{ifempty(60.result.prime; "")}}', guests: '{{ifempty(60.result.guests; "")}}',
   today: today, now: nowT, start: '{{var.input.start}}' }), { follows: 72 }));
 // (the answer comes before the write, so a dry run answers too)
 one.push(M(82, 'scenario-service:ReturnData', 'Answer', { parameters: {}, mapper: { ok: '{{80.result.ok}}', summary: '{{80.result.summary}}' } }, { follows: 80 }));

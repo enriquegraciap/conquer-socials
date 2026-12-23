@@ -42,7 +42,11 @@ try {
   (m.matched || []).forEach(x => { if (x.customer && !appName[x.customer.id]) appName[x.customer.id] = x.name; });
 } catch (e) { /* the PlayByPoint names are used as they are */ }
 const names = [], seen = {};
-customers.forEach(c => { const n = appName[c.id] || c.name, k = n.toLowerCase(); if (!seen[k]) { seen[k] = true; names.push(n); } });
+const guests = {};
+String(input.guests || '').split('|').forEach(g => { const m = /^(.+):(\d+)$/.exec(g); if (m) guests[m[1]] = Number(m[2]); });
+customers.forEach(c => { const n = appName[c.id] || c.name, k = n.toLowerCase(); if (!seen[k]) { seen[k] = true; names.push(n); }
+  // spots this player booked for friends: "Guest 1 of <first name>" (staff can rename them on the iPad)
+  for (let g = 1; g <= (guests[c.id] || 0) && g <= 7; g++) { const gn = 'Guest ' + g + ' of ' + n.split(' ')[0]; if (!seen[gn.toLowerCase()]) { seen[gn.toLowerCase()] = true; names.push(gn); } } });
 // tonight's night: the one set up today and not started, or a new one with the last night's courts and settings
 let x, remote = null;
 if (prev && prev.date === today && prev.status === 'setup' && !prev.discarded) { x = prev; remote = E.clone(prev); }

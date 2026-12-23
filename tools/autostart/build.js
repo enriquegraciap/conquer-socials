@@ -15,7 +15,8 @@ const here = (f, dir) => fs.readFileSync(__dirname + '/' + (dir || '') + f, 'utf
 const matchSrc = here('../results-text/match.js').replace(/if \(typeof module[\s\S]*$/, '').replace(/^'use strict';\n/, '');
 const DB = 'https://conquer-socials-default-rtdb.firebaseio.com', ENGINE = 'https://enriquegraciap.github.io/conquer-socials/engine.js';
 const SECRETS = 149859;
-const http = (o) => ({ parameters: { handleErrors: false }, mapper: Object.assign({ url: o.url, method: o.method || 'get', headers: o.headers || [], parseResponse: !!o.parse },
+const http = (o) => ({ parameters: { handleErrors: false, useNewZLibDeCompress: true }, mapper: Object.assign({ ca: '', qs: [], url: o.url, gzip: true, method: o.method || 'get', headers: o.headers || [], timeout: '', useMtls: false, authPass: '', authUser: '',
+  bodyType: null, serializeUrl: false, shareCookies: false, parseResponse: !!o.parse, followRedirect: true, useQuerystring: false, followAllRedirects: false, rejectUnauthorized: true },
   o.data !== undefined ? { data: o.data, bodyType: 'raw', contentType: 'application/json' } : {}) });
 // Each code step is a file published with the site (docs/tools/autostart/); the step before it fetches the file and the
 // code step runs it, so a fix to the logic goes live with the site.
@@ -23,10 +24,10 @@ const PUB = __dirname + '/../../docs/tools/autostart/', RUN = 'return new Functi
 const publish = (name, src) => { fs.mkdirSync(PUB, { recursive: true }); fs.writeFileSync(PUB + name, '// Published for the Make scenario "Socials auto-start" (built by tools/autostart/build.js; do not edit here).\n' + src); };
 const code = (srcId, input) => ({ parameters: {}, mapper: { input: [{ name: 'src', value: '{{toString(' + srcId + '.data)}}' }].concat(Object.keys(input).map(k => ({ name: k, value: input[k] }))), language: 'javascript', inputFormat: 'editor', codeEditorJavascript: RUN } });
 const src = (id, name, wire, filter) => M(id, 'http:ActionSendData', 'Code: ' + name, http({ url: SITE + name + '?t={{timestamp}}' }), wire, filter);
-const M = (id, module, label, config, wire, filter) => Object.assign({ id: id, module: module, version: module === 'http:ActionSendData' ? 3 : (module === 'scenario-service:CallSubscenario' ? 2 : 1), label: label, config: JSON.parse(JSON.stringify(config)) }, wire, filter ? { filter: filter } : {});
+const M = (id, module, label, config, wire, filter) => Object.assign({ id: id, module: module, version: module === 'http:ActionSendData' ? 3 : (/^scenario-service:/.test(module) ? 2 : 1), label: label, config: JSON.parse(JSON.stringify(config)) }, wire, filter ? { filter: filter } : {});
 const is = (a, b) => ({ a: a, b: b, o: 'text:equal' }), not = (a, b) => ({ a: a, b: b, o: 'text:notequal' });
 const facility = club => '{{if(' + club + ' = "tempe"; "' + env('TEMPE_FACILITY') + '"; "' + env('LEHI_FACILITY') + '")}}';
-const pbp = (club, url) => http({ url: 'https://api.playbypoint.com/v1/' + url, parse: false, headers: [{ name: 'Authorization', value: 'Bearer {{1.pbp_key}}' }, { name: 'Accept', value: 'application/json' }, { name: 'X-PBP-Facility-Id', value: facility(club) }] });
+const pbp = (club, url, key) => http({ url: 'https://api.playbypoint.com/v1/' + url, parse: false, headers: [{ name: 'Authorization', value: 'Bearer {{' + (key || 1) + '.pbp_key}}' }, { name: 'Accept', value: 'application/json' }, { name: 'X-PBP-Facility-Id', value: facility(club) }] });
 const pbpP = (club, url) => { const h = pbp(club, url); h.mapper.parseResponse = true; return h; };
 const TZ = c => 'if(' + c + ' = "tempe"; "America/Phoenix"; "America/Denver")';
 const ROOT = '{{if(var.input.club = "tempe"; "tempe"; "pub")}}', SER = '{{encodeURL(var.input.series)}}';
@@ -67,9 +68,10 @@ one.push(M(72, 'util:TextAggregator', 'All players', { parameters: { feeder: 70,
 one.push(M(80, 'code:ExecuteCode', 'Register them and start the night', code(9, { club: '{{var.input.club}}', series: '{{var.input.series}}', engine_src: '{{toString(2.data)}}',
   series_raw: '{{toString(3.data)}}', live_raw: '{{toString(4.data)}}', prev_raw: '{{toString(5.data)}}', results_raw: '{{toString(6.data)}}', pool: '{{72.text}}', prime: '{{ifempty(60.result.prime; "")}}',
   today: today, now: nowT, start: '{{var.input.start}}' }), { follows: 72 }));
-one.push(M(81, 'http:ActionSendData', 'Save it (the TVs show it)', http({ url: DB + '/.json', method: 'patch', parse: true, data: GATE }), { follows: 80 },
+// (the answer comes before the write, so a dry run answers too)
+one.push(M(82, 'scenario-service:ReturnData', 'Answer', { parameters: {}, mapper: { ok: '{{80.result.ok}}', summary: '{{80.result.summary}}' } }, { follows: 80 }));
+one.push(M(81, 'http:ActionSendData', 'Save it (the TVs show it)', http({ url: DB + '/.json', method: 'patch', parse: true, data: GATE }), { follows: 82 },
   { name: 'Not a dry run', conditions: [[not('{{var.input.dry}}', '1'), { a: '{{80.result.patch}}', o: 'exist' }]] }));
-one.push(M(82, 'scenario-service:ReturnData', 'Answer', { parameters: {}, mapper: { ok: '{{80.result.ok}}', summary: '{{80.result.summary}}' } }, { follows: 81 }));
 const oneDef = { name: 'Conquer - Socials auto-start: start one night (Claude)', scheduling: { type: 'on-demand' }, modules: one,
   interface: { input: [{ name: 'club', type: 'text', required: true }, { name: 'series', type: 'text', required: true }, { name: 'program', type: 'text', required: true },
     { name: 'start', type: 'text', required: false }, { name: 'dry', type: 'text', required: false }], output: [{ name: 'ok', type: 'text' }, { name: 'summary', type: 'text' }] } };
@@ -89,7 +91,7 @@ const tick = [
   src(18, 'programs.js', { follows: 11 }),
   M(12, 'code:ExecuteCode', 'Which socials are in PlayByPoint', code(18, { lehi_series_raw: '{{toString(10.data)}}', tempe_series_raw: '{{toString(11.data)}}' }), { follows: 18 }),
   M(13, 'json:ParseJSON', 'Each social', { parameters: { type: '' }, mapper: { json: '{{12.result.list}}' } }, { follows: 12 }),
-  M(14, 'http:ActionSendData', 'Its PlayByPoint sessions', pbp('13.club', 'programs/{{13.program}}/sessions?limit=100&sort=-date'), { follows: 13 }),
+  M(14, 'http:ActionSendData', 'Its PlayByPoint sessions', pbp('13.club', 'programs/{{13.program}}/sessions?limit=100&sort=-date', 9), { follows: 13 }),
   M(15, 'util:TextAggregator', 'All of them', { parameters: { feeder: 13, rowSeparator: '\n' }, mapper: { value: '{"club":"{{13.club}}","series":"{{13.series}}","program":"{{13.program}}","d":{{ifempty(toString(14.data); "null")}}}' } }, { follows: 14 }),
   src(19, 'plan.js', { follows: 15 }),
   M(16, 'code:ExecuteCode', 'The day\'s plan', code(19, { lines: '{{15.text}}', lehi_today: LT('t') + '"America/Denver")}}', tempe_today: LT('t') + '"America/Phoenix")}}' }), { follows: 19 }),

@@ -21,7 +21,7 @@ const NAMES = ['Ana Ruiz', 'Bruno Diaz', 'Carla Gil', 'Diego Mora', 'Elena Paz',
   // 1. the format is offered, and creating the event keeps it
   await admin.goto(BASE + '/?db=' + DB + '#k=test-key');
   await admin.waitForSelector('.fmtpick');
-  assert.deepEqual(await admin.locator('.fmtpick .fmt b').allTextContents(), ['Fixed partner, King’s Court', 'Individual, King’s Court', 'Wheel of Fortune', 'Individual, Round Robin', 'Fixed partner, Round Robin']);
+  assert.deepEqual(await admin.locator('.fmtpick .fmt b').allTextContents(), ['Fixed partner, King’s Court', 'Individual, King’s Court', 'Mixed couples, King’s Court', 'Wheel of Fortune', 'Individual, Round Robin', 'Fixed partner, Round Robin']);
   await admin.fill('#newSeries', 'Taco Tuesday Fall Series');
   await admin.click('.fmtpick [data-format="rr-individual"]');
   await admin.click('text=Create');

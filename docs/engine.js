@@ -15,6 +15,10 @@
  *   kings-individual  everyone plays for themselves. An entry in session.teams is ONE player; a court's a and b
  *                     are each a list of two player ids. After every round the pairs split: the two winners move
  *                     up a court and become opponents, each with a new partner; the two losers move down and split.
+ *   kings-mixed       mixed couples: everyone signs up as a couple, a man and a woman (an entry is ONE player, with
+ *                     g 'm' or 'w' and mate, the id of the partner they signed up with). Round 1 is couple against
+ *                     couple; from round 2 it is the individual King's Court with men and women apart: two men and two
+ *                     women on every court, and every pair a man and a woman. Separate tables for the men and the women.
  *
  * Round robin (rr-individual, rr-fixed) has no King's Court and nobody moves up or down: every round is a fresh
  * mix, with the partners and opponents each player (or couple) has met least so far. Sit-outs are shared equally.
@@ -37,6 +41,7 @@
   var FORMATS = {
     'kings-fixed': { name: 'Fixed partner, King\u2019s Court', solo: false, per: 2, scoring: 'team', unit: 'team', units: 'teams' },
     'kings-individual': { name: 'Individual, King\u2019s Court', solo: true, per: 4, scoring: 'player', unit: 'player', units: 'players' },
+    'kings-mixed': { name: 'Mixed couples, King\u2019s Court', solo: true, per: 4, scoring: 'player', unit: 'player', units: 'players', mixed: true },
     'wheel': { name: 'Wheel of Fortune', solo: true, per: 4, scoring: 'player', unit: 'player', units: 'players', wheel: true },
     'rr-individual': { name: 'Individual, Round Robin', solo: true, per: 4, scoring: 'player', unit: 'player', units: 'players', rr: true },
     'rr-fixed': { name: 'Fixed partner, Round Robin', solo: false, per: 2, scoring: 'team', unit: 'team', units: 'teams', rr: true }
@@ -44,6 +49,9 @@
   function formatOf(x) { return FORMATS[typeof x === 'string' ? x : (x && x.format)] || FORMATS['kings-fixed']; }
   function isSolo(session) { return formatOf(session).solo; }
   function isRR(session) { return formatOf(session).rr === true; }
+  // Mixed couples: a man and a woman on each side of every court (see generateRoundMixed).
+  function isMixed(session) { return formatOf(session).mixed === true; }
+  function genderOf(session, id) { var t = session.teams[id]; return t && (t.g === 'm' || t.g === 'w') ? t.g : null; }
   // King's Court nights: winners move up a court, losers move down (not the wheel, not a round robin).
   function isLadder(session) { var f = formatOf(session); return !f.wheel && !f.rr; }
   // How much a game won is worth tonight: 1, or 2 on a "double points" night.
@@ -168,6 +176,8 @@
       t.joined = t.joined || 0;
       t.left = t.left || null;
       t.sitCredit = t.sitCredit || 0;
+      if (t.g !== 'm' && t.g !== 'w') delete t.g;        // mixed couples: 'm' or 'w', and the partner's id
+      if (!t.mate) delete t.mate;
     });
     if (s.wheel && typeof s.wheel === 'object') {
       var w = s.wheel;
@@ -248,6 +258,7 @@
   function generateRound(session, n, redraw) {
     redraw = redraw || 0;
     if (isRR(session)) return generateRoundRR(session, n, redraw);
+    if (isMixed(session)) return generateRoundMixed(session, n, redraw);
     var C = session.courts.length;
     var teams = activeTeams(session);
     var N = teams.length;
@@ -286,32 +297,7 @@
       var entryMap = {};                               // round-1 sitters' entry courts, re-anchored to King's Court
       if (r1 && r1.entry) Object.keys(r1.entry).forEach(function (id) { entryMap[id] = top - (roundTop(session, r1) - r1.entry[id]); });
       var lateLevel = RULES.lateArrivalEntry === 'middle' ? L0 + Math.floor((top - L0) / 2) : L0;
-      var info = teams.map(function (t) {
-        var s = st[t.id], lp = s.lastPlayed, playedPrev = !!lp && lp.n === n - 1;
-        var x = {
-          id: t.id, playedPrev: playedPrev, won: lp ? (lp.won ? 1 : 0) : 0,
-          prevL: lp ? clamp(top - lp.depth, L0, top) : -1,   // same distance from King's Court as last time
-          wins: s.wins, points: s.points, sit: s.sitOuts,
-          // a team that has just arrived is treated as if it sat last round, so it plays before it sits
-          lastSat: (!lp && !s.satOut) ? n - 1 : s.lastSat,
-          tb: rng()
-        };
-        if (playedPrev) {                               // normal move: winners up, losers down
-          x.target = clamp(x.prevL + (x.won ? 1 : (lp.hold ? 0 : -1)), L0, top);
-          x.floor = L0;
-          // where this team would come back in if it sits this round
-          x.retTarget = clamp(x.prevL + (x.won ? 1 : (RULES.returnerLoserHoldsCourt ? 0 : -1)), L0, top);
-        } else if (lp) {                                // coming back from a sit-out
-          x.target = clamp(x.prevL + (x.won ? 1 : (RULES.returnerLoserHoldsCourt ? 0 : -1)), L0, top);
-          x.floor = RULES.returnerLoserHoldsCourt ? Math.min(x.prevL, x.target) : x.target;
-          if (x.won) x.floor = x.prevL;
-        } else {                                        // has not played yet tonight
-          x.target = clamp(entryMap[t.id] !== undefined ? entryMap[t.id] : lateLevel, L0, top);
-          x.floor = x.target;
-        }
-        x.tier = x.lastSat >= n - 1 ? 2 : (x.lastSat === n - 2 ? 1 : 0);
-        return x;
-      });
+      var info = teams.map(function (t) { return ladderInfo(t, st[t.id], n, top, L0, entryMap[t.id], lateLevel, rng); });
 
       // 1) Who sits: fewest sit-outs first; among those, teams that have played at least two rounds since
       //    their last sit-out; among those, the teams whose courts the returning teams are about to take.
@@ -339,6 +325,140 @@
       round.courts.push({ court: session.courts[l], level: l, a: slots[l][0], b: slots[l][1], sa: null, sb: null, w: null, void: false });
     }
     return round;
+  }
+
+  // Where a team (or player) stands before round n of a King's Court night: the court it should get and how firmly
+  // it is owed it. s: its stats so far; entry: the court a round-1 sitter comes in on (undefined for anyone else).
+  function ladderInfo(t, s, n, top, L0, entry, lateLevel, rng) {
+    var lp = s.lastPlayed, playedPrev = !!lp && lp.n === n - 1;
+    var x = {
+      id: t.id, playedPrev: playedPrev, won: lp ? (lp.won ? 1 : 0) : 0,
+      prevL: lp ? clamp(top - lp.depth, L0, top) : -1,   // same distance from King's Court as last time
+      wins: s.wins, points: s.points, sit: s.sitOuts,
+      // a team that has just arrived is treated as if it sat last round, so it plays before it sits
+      lastSat: (!lp && !s.satOut) ? n - 1 : s.lastSat,
+      tb: rng()
+    };
+    if (playedPrev) {                               // normal move: winners up, losers down
+      x.target = clamp(x.prevL + (x.won ? 1 : (lp.hold ? 0 : -1)), L0, top);
+      x.floor = L0;
+      // where this team would come back in if it sits this round
+      x.retTarget = clamp(x.prevL + (x.won ? 1 : (RULES.returnerLoserHoldsCourt ? 0 : -1)), L0, top);
+    } else if (lp) {                                // coming back from a sit-out
+      x.target = clamp(x.prevL + (x.won ? 1 : (RULES.returnerLoserHoldsCourt ? 0 : -1)), L0, top);
+      x.floor = RULES.returnerLoserHoldsCourt ? Math.min(x.prevL, x.target) : x.target;
+      if (x.won) x.floor = x.prevL;
+    } else {                                        // has not played yet tonight
+      x.target = clamp(entry !== undefined ? entry : lateLevel, L0, top);
+      x.floor = x.target;
+    }
+    x.tier = x.lastSat >= n - 1 ? 2 : (x.lastSat === n - 2 ? 1 : 0);
+    return x;
+  }
+
+  // ---- Mixed couples: a man and a woman on each side -----------------------------------------
+  // Round 1: couple against couple, as they signed up. From round 2: the individual King's Court, with the men and the
+  // women each on a ladder of their own (who sits, who goes up or down: the same rules as everywhere else), so every
+  // court has two men and two women. There the pairs are always a man and a woman: the man who won partners the woman
+  // who lost on the court above (on King's Court, the other winner), so nobody keeps a partner two rounds running.
+  // Who counts as a man and who as a woman: as marked; anyone not marked counts where there are fewer.
+  function mixedSides(session, teams) {
+    var g = {}, n = { m: 0, w: 0 };
+    teams.forEach(function (t) { var x = genderOf(session, t.id); if (x) { g[t.id] = x; n[x]++; } });
+    teams.forEach(function (t) { if (!g[t.id]) { var x = n.m <= n.w ? 'm' : 'w'; g[t.id] = x; n[x]++; } });
+    return g;
+  }
+  function mixedCount(session) {
+    var g = mixedSides(session, activeTeams(session)), n = { m: 0, w: 0 };
+    Object.keys(g).forEach(function (id) { n[g[id]]++; });
+    return n;
+  }
+  // The couples on the list (default: everyone still here), in sign-up order: each player with the partner they signed
+  // up with; men and women who came alone are paired in the order they arrived. [{ m, w, order }]; for someone left
+  // over, m or w is null.
+  function couplesOf(session, teams) {
+    teams = teams || activeTeams(session);
+    var g = mixedSides(session, teams), here = {}, used = {}, out = [], i;
+    teams.forEach(function (t) { here[t.id] = t; });
+    teams.forEach(function (t) {
+      var mate = t.mate ? here[t.mate] : null;
+      if (used[t.id] || !mate || used[mate.id] || mate.mate !== t.id || g[t.id] === g[mate.id]) return;
+      used[t.id] = used[mate.id] = true;
+      out.push({ m: g[t.id] === 'm' ? t.id : mate.id, w: g[t.id] === 'w' ? t.id : mate.id, order: Math.min(t.order, mate.order) });
+    });
+    var men = teams.filter(function (t) { return !used[t.id] && g[t.id] === 'm'; }), women = teams.filter(function (t) { return !used[t.id] && g[t.id] === 'w'; });
+    for (i = 0; i < Math.max(men.length, women.length); i++) {
+      var a = men[i], b = women[i];
+      out.push({ m: a ? a.id : null, w: b ? b.id : null, order: Math.min(a ? a.order : Infinity, b ? b.order : Infinity) });
+    }
+    return out.sort(function (x, y) { return x.order - y.order; });
+  }
+  function generateRoundMixed(session, n, redraw) {
+    var C = session.courts.length, teams = activeTeams(session), g = mixedSides(session, teams), l, i;
+    var men = teams.filter(function (t) { return g[t.id] === 'm'; }), women = teams.filter(function (t) { return g[t.id] === 'w'; });
+    var k = Math.min(C, Math.floor(men.length / 2), Math.floor(women.length / 2));     // courts in use, King's Court first
+    var top = C - 1, L0 = C - k;
+    var rng = makeRng(hashSeed(session.seed, n, redraw));
+    var round = { n: n, top: top, courts: [], sitting: [], entry: {}, redraw: redraw };
+    if (k === 0) { round.sitting = teams.map(function (t) { return t.id; }); return round; }
+    var slots = {};
+    if (n === 1) {
+      var all = couplesOf(session, teams);
+      var full = all.filter(function (c) { return c.m && c.w; }), lone = all.filter(function (c) { return !(c.m && c.w); });
+      var order = session.round1 === 'seeded' ? full.slice() : shuffle(full, rng), sitIds = {};
+      shuffle(order, rng).slice(0, full.length - 2 * k).forEach(function (c) { sitIds[c.m] = true; });
+      var playing = order.filter(function (c) { return !sitIds[c.m]; });
+      // the couples (and anyone without a partner) who sit round 1 come in for round 2 spread over the courts
+      var sit = order.filter(function (c) { return sitIds[c.m]; }).concat(lone);
+      sit.forEach(function (c, j) {
+        var lv = clamp(top - Math.floor(j * k / sit.length), L0, top);
+        [c.m, c.w].forEach(function (id) { if (id) { round.sitting.push(id); round.entry[id] = lv; } });
+      });
+      for (i = 0; i < k; i++) {
+        var p = playing[2 * i], q = playing[2 * i + 1];
+        slots[top - i] = [[p.m, p.w], [q.m, q.w]];
+      }
+    } else {
+      var st = teamStats(session, n - 1), r1 = session.rounds[0], entryMap = {};
+      if (r1 && r1.entry) Object.keys(r1.entry).forEach(function (id) { entryMap[id] = top - (roundTop(session, r1) - r1.entry[id]); });
+      var lateLevel = RULES.lateArrivalEntry === 'middle' ? L0 + Math.floor((top - L0) / 2) : L0;
+      var levels = [], place = {}, sitSet = {};
+      for (l = top; l >= L0; l--) levels.push(l, l);                   // two places per court for the men, two for the women
+      for (l = L0; l <= top; l++) place[l] = { m: [], w: [] };
+      [['m', men], ['w', women]].forEach(function (group) {
+        var info = group[1].map(function (t) { return ladderInfo(t, st[t.id], n, top, L0, entryMap[t.id], lateLevel, rng); });
+        chooseSitters(info, info.length - 2 * k, top).forEach(function (x) { sitSet[x.id] = true; });
+        var on = info.filter(function (x) { return !sitSet[x.id]; });
+        var assigned = hungarian(on.map(function (x) { return levels.map(function (lv) { return placeCost(x, lv); }); }));
+        on.forEach(function (x, j) { place[levels[assigned[j]]][group[0]].push(x); });
+      });
+      round.sitting = teams.filter(function (t) { return sitSet[t.id]; }).map(function (t) { return t.id; });
+      var past = pairHistory(session, n);
+      for (l = L0; l <= top; l++) slots[l] = mixedPairs(place[l].m, place[l].w, past);
+    }
+    for (l = top; l >= L0; l--) {
+      round.courts.push({ court: session.courts[l], level: l, a: slots[l][0], b: slots[l][1], sa: null, sb: null, w: null, void: false });
+    }
+    return round;
+  }
+  // Two men and two women on a court become two pairs, each a man and a woman. Of the two ways to pair them: the one
+  // where nobody keeps the partner of the round just played; then the partners who have played together least; then
+  // the opponents who have met least; then the fairer match (similar strength on both sides).
+  function mixedPairs(men, women, past) {
+    var strong = function (x, y) { return y.wins - x.wins || y.points - x.points || x.tb - y.tb; };
+    men = men.slice().sort(strong); women = women.slice().sort(strong);
+    var count = function (map, x, y) { return (map[x] && map[x][y]) || 0; };
+    var togetherLast = function (x, y) { var a = past.last[x.id], b = past.last[y.id]; return !!a && !!b && a.id === y.id && b.id === x.id && a.n === b.n; };
+    var best = null, bestCost = Infinity;
+    [[[0, 0], [1, 1]], [[0, 1], [1, 0]]].forEach(function (o) {
+      var A = [men[o[0][0]], women[o[0][1]]], B = [men[o[1][0]], women[o[1][1]]], c = 0;
+      [A, B].forEach(function (pr) { if (togetherLast(pr[0], pr[1])) c += 1000; c += 30 * count(past.partner, pr[0].id, pr[1].id); });
+      A.forEach(function (x) { B.forEach(function (y) { c += 2 * count(past.opp, x.id, y.id); }); });
+      c += 0.01 * Math.abs((A[0].wins + A[1].wins) - (B[0].wins + B[1].wins));
+      c += 0.001 * (A[0].tb + B[1].tb);
+      if (c < bestCost) { bestCost = c; best = [A, B]; }
+    });
+    return best.map(function (pr) { return [pr[0].id, pr[1].id]; });
   }
 
   // ---- Round robin: a fresh mix every round ---------------------------------------------------
@@ -898,19 +1018,29 @@
   // ---- Night actions (each one changes the session object in place) -------------------------
   function teamName(players) { return players.map(cleanName).filter(Boolean).join(' & '); }
 
-  function addTeam(session, players) {
+  // opts.g: on a mixed couples night, 'm' or 'w' (a man or a woman).
+  function addTeam(session, players, opts) {
+    var t = addEntry(session, players, opts);
+    if (t) firstRound(session);
+    return t;
+  }
+  // A night that was started before it had enough players or courts has no round yet: draw it as soon as it can be.
+  function firstRound(session) { return session.status === 'live' && !session.rounds.length && !isWheel(session) ? advance(session) : false; }
+  function addEntry(session, players, opts) {
     players = (Array.isArray(players) ? players : [players]).map(cleanName).filter(Boolean);
     if (!players.length) return null;
+    var g = isMixed(session) && opts && (opts.g === 'm' || opts.g === 'w') ? opts.g : null;
     var name = teamName(players);
     var key = entityKey(players);
     var existing = teamList(session).filter(function (t) { return entityKey(t.players) === key; })[0];
     if (existing) {
-      if (existing.left) { existing.left = null; return existing; }   // a team that left and came back
+      if (existing.left) { existing.left = null; if (g) existing.g = g; return existing; }   // a team that left and came back
       return null;
     }
     var id = randomId('t');
     var maxOrder = teamList(session).reduce(function (m, t) { return Math.max(m, t.order); }, 0);
     var team = { id: id, name: name, players: players, order: maxOrder + 1, joined: session.rounds.length, left: null, sitCredit: 0 };
+    if (g) team.g = g;
     if (session.rounds.length) { // arriving mid-night: start level with everyone else's sit-outs
       var st = teamStats(session), act = activeTeams(session);
       if (act.length) team.sitCredit = Math.round(act.reduce(function (sum, t) { return sum + st[t.id].sitOuts; }, 0) / act.length);
@@ -923,6 +1053,40 @@
       if (open) open.push(id);
     }
     return team;
+  }
+
+  // Mixed couples: a man and a woman who signed up together (either name may be empty: someone who came alone).
+  // Whoever is already on the list stays as they are; two who are both without a partner become a couple.
+  // Gives back { id, ids, added, name } or null when there was nobody new to add.
+  function addCouple(session, man, woman) {
+    var added = [], one = function (nm, g) {
+      nm = cleanName(nm);
+      if (!nm) return null;
+      var t = addEntry(session, [nm], { g: g });
+      if (t) { added.push(t.id); return t; }
+      return teamList(session).filter(function (x) { return !x.left && entityKey(x.players) === entityKey([nm]); })[0] || null;
+    };
+    var a = one(man, 'm'), b = one(woman, 'w');
+    if (!added.length) return null;
+    if (a && b) linkCouple(session, a.id, b.id);
+    firstRound(session);
+    var both = [a, b].filter(Boolean);
+    return { id: added[0], ids: both.map(function (t) { return t.id; }), added: added, name: both.map(function (t) { return t.name; }).join(' & ') };
+  }
+  // Two players become partners for round 1 (each leaves any partner they had before).
+  function linkCouple(session, x, y) {
+    var a = session.teams[x], b = session.teams[y];
+    if (!a || !b || x === y) return false;
+    [a, b].forEach(function (t) { var old = t.mate && session.teams[t.mate]; if (old && old.mate === t.id) delete old.mate; });
+    a.mate = y; b.mate = x;
+    return true;
+  }
+  // A man or a woman ('m' or 'w'). During a night it counts from the next round that is drawn.
+  function setGender(session, id, g) {
+    var t = session.teams[id];
+    if (!t || (g !== 'm' && g !== 'w')) return { ok: false, error: 'Choose man or woman.' };
+    t.g = g;
+    return { ok: true };
   }
 
   // Correct a team's names at any time. Rounds refer to teams by an internal id, so every round, tonight's
@@ -961,12 +1125,14 @@
       out.advanced = advance(session);
       return out;
     }
+    var gx = isMixed(session) ? genderOf(session, id) : null;    // mixed couples: a man for a man, a woman for a woman
     cur.courts.forEach(function (c) {
       var side = sideOf(c, id);
       if (courtDone(c) || !side) return;
-      if (cur.sitting.length) { // a team (or player) that was sitting out takes the place
+      var pool = cur.sitting.filter(function (x) { return !gx || !genderOf(session, x) || genderOf(session, x) === gx; });
+      if (pool.length) { // a team (or player) that was sitting out takes the place
         var st = teamStats(session);
-        var sub = cur.sitting.slice().sort(function (x, y) { return st[y].sitOuts - st[x].sitOuts; })[0];
+        var sub = pool.slice().sort(function (x, y) { return st[y].sitOuts - st[x].sitOuts; })[0];
         cur.sitting.splice(cur.sitting.indexOf(sub), 1);
         if (Array.isArray(c[side])) c[side] = c[side].map(function (x) { return x === id ? sub : x; }); else c[side] = sub;
         c.sa = null; c.sb = null;
@@ -989,6 +1155,7 @@
     var cur = currentRound(session), one = formatOf(session).unit;
     if (session.status !== 'live' || !cur) return { ok: false, error: 'There is no round being played.' };
     if (x === y || !session.teams[x] || !session.teams[y] || session.teams[x].left || session.teams[y].left) return { ok: false, error: 'Pick two different ' + formatOf(session).units + '.' };
+    if (isMixed(session) && genderOf(session, x) && genderOf(session, y) && genderOf(session, x) !== genderOf(session, y)) return { ok: false, error: 'A man can only switch with a man, and a woman with a woman.' };
     var where = function (id) {
       for (var i = 0; i < cur.courts.length; i++) { var side = sideOf(cur.courts[i], id); if (side) return { c: cur.courts[i], side: side }; }
       return null;
@@ -1046,6 +1213,7 @@
     var cur = currentRound(session);
     if (cur && !roundComplete(cur)) return false;
     if (activeTeams(session).length < formatOf(session).per || !session.courts.length) return false;
+    if (isMixed(session)) { var mw = mixedCount(session); if (mw.m < 2 || mw.w < 2) return false; }   // two men and two women for a court
     session.rounds.push(generateRound(session, cur ? cur.n + 1 : 1, 0));
     return true;
   }
@@ -1060,6 +1228,7 @@
     session.courts = courts.slice();
     var out = { changed: JSON.stringify(old) !== JSON.stringify(session.courts), redrawn: false, moved: 0, nextRound: false };
     var cur = currentRound(session);
+    if (out.changed && session.status === 'live' && !cur) { out.redrawn = firstRound(session); return out; }   // started without courts: round 1 now
     if (!out.changed || session.status !== 'live' || !cur) return out;
     if (isWheel(session)) {                               // matches not scored yet move to the new courts
       cur.courts.forEach(function (c, i) {
@@ -1232,7 +1401,7 @@
     return keyOf(players.map(function (p) { return cleanName(p).toLowerCase(); }).sort().join(' + '));
   }
   function scoringEntities(team, scoring) {
-    if (scoring === 'player') return team.players.map(function (p) { return { key: keyOf(p), name: cleanName(p), players: [cleanName(p)] }; });
+    if (scoring === 'player') return team.players.map(function (p) { var e = { key: keyOf(p), name: cleanName(p), players: [cleanName(p)] }; if (team.g) e.g = team.g; return e; });
     return [{ key: entityKey(team.players), name: team.name, players: team.players.slice() }];
   }
   function rankRows(rows) {
@@ -1252,6 +1421,8 @@
       scoringEntities(t, session.scoring).forEach(function (e) {
         var r = rows[e.key] || (rows[e.key] = { key: e.key, name: e.name, players: e.players, points: 0, wins: 0, played: 0, diff: 0, sitOuts: 0, left: true });
         if (!t.left) r.left = false;
+        if (e.g) r.g = e.g;                                // mixed couples: the men's and the women's tables
+        if (t.mate && session.teams[t.mate]) r.mate = session.teams[t.mate].name;   // ...and who they came with
         r.points += s.points; r.wins += s.wins; r.played += s.played; r.diff += s.points - s.against; r.sitOuts += s.satOut;
       });
     });
@@ -1264,6 +1435,8 @@
       if (!r.played) return;
       entries[r.key] = { name: r.name, players: r.players, points: r.points, wins: r.wins, played: r.played, diff: r.diff };   // diff (games won minus lost) only breaks ties
       if (r.left) entries[r.key].left = true;            // removed during the night: counts for the month, not shown for the night
+      if (r.g) entries[r.key].g = r.g;                    // mixed couples: man or woman, and the partner they signed up with
+      if (r.mate) entries[r.key].mate = r.mate;
     });
     var doc = {
       date: session.date, status: session.status, scoring: session.scoring, format: session.format,
@@ -1290,11 +1463,19 @@
       Object.keys(doc.entries).forEach(function (key) {
         var e = doc.entries[key];
         var r = rows[key] || (rows[key] = { key: key, name: e.name, players: e.players, points: 0, wins: 0, played: 0, diff: 0, nights: 0 });
-        r.name = e.name || r.name; r.players = e.players || r.players;
+        r.name = e.name || r.name; r.players = e.players || r.players; if (e.g) r.g = e.g;
         r.points += e.points || 0; r.wins += e.wins || 0; r.played += e.played || 0; r.diff += e.diff || 0; if (!doc.brought) r.nights++;
       });
     });
     return rankRows(Object.keys(rows).map(function (k) { return rows[k]; }));
+  }
+  // A mixed couples table (a night's or a month's) as two: the men's and the women's, each ranked on its own.
+  // x: anyone not marked as either (only if someone was never marked).
+  function byGender(rows) {
+    var out = { m: [], w: [], x: [] };
+    (rows || []).forEach(function (r) { out[r.g === 'm' || r.g === 'w' ? r.g : 'x'].push(r); });
+    rankRows(out.m); rankRows(out.w); rankRows(out.x);
+    return out;
   }
   // A social can keep ONE table for all its nights instead of a table per month (series.table), for a league or a
   // "Fall Series": table.name is what it is called ("Fall Series"), and table.start the points everyone brings along
@@ -1361,7 +1542,8 @@
   }
 
   return {
-    RULES: RULES, FORMATS: FORMATS, formatOf: formatOf, isSolo: isSolo, isRR: isRR, isLadder: isLadder, multOf: multOf, tableOf: tableOf, tableDocs: tableDocs, tableHere: tableHere, sessionKeys: sessionKeys, rankRows: rankRows, sideIds: sideIds, courtIds: courtIds, sideOf: sideOf, sideName: sideName,
+    RULES: RULES, FORMATS: FORMATS, formatOf: formatOf, isSolo: isSolo, isRR: isRR, isLadder: isLadder,
+    isMixed: isMixed, genderOf: genderOf, couplesOf: couplesOf, mixedCount: mixedCount, addCouple: addCouple, linkCouple: linkCouple, setGender: setGender, byGender: byGender, multOf: multOf, tableOf: tableOf, tableDocs: tableDocs, tableHere: tableHere, sessionKeys: sessionKeys, rankRows: rankRows, sideIds: sideIds, courtIds: courtIds, sideOf: sideOf, sideName: sideName,
     newSession: newSession, normalize: normalize, localDate: localDate, localTime: localTime, isDaytime: isDaytime, dayWord: dayWord, clone: clone, randomId: randomId,
     teamList: teamList, activeTeams: activeTeams, currentRound: currentRound,
     roundComplete: roundComplete, roundHasScores: roundHasScores, courtDone: courtDone,

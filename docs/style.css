@@ -124,6 +124,16 @@ input[type=text], input[type=password] { border: 1px solid var(--rule); border-r
 @media (max-width: 520px) { .teamlist li { flex-wrap: wrap; } .teamlist .nm { flex-basis: 100%; } .teamlist .st { flex: 1; } }
 .teamlist li.gone .nm { text-decoration: line-through; color: var(--muted); }
 .teamlist .seed { font-family: var(--display); color: var(--muted); width: 26px; text-align: right; font-size: 18px; }
+/* mixed couples: each couple's first line starts a little apart; M or W before the name (tap to change) */
+.teamlist.couples { gap: 4px; }
+.teamlist.couples li.cpl { margin-top: 8px; }
+.teamlist.couples li.cpl:first-child { margin-top: 0; }
+.teamlist .gtag { width: 34px; height: 34px; flex: none; border-radius: 999px; border: 2px solid var(--court); background: #fff; color: var(--court); font-family: var(--display); font-weight: 700; font-size: 17px; padding: 0; cursor: pointer; }
+.teamlist .gtag.w { border-color: #b4457a; color: #b4457a; }
+.teamlist .gtag.none { border-style: dashed; border-color: #c0392b; color: #c0392b; }
+.teamlist .gtag:disabled { opacity: .45; cursor: default; }
+.gboard + .gboard { margin-top: 14px; }
+.gboard h3 { margin: 6px 0 6px; font-family: var(--display); font-size: 19px; letter-spacing: .06em; text-transform: uppercase; color: var(--court); }
 .regulars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .regulars button { border: 1px dashed var(--court); color: var(--court); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 15px; min-height: 40px; }
 
@@ -370,6 +380,16 @@ body.tv { background: var(--night); color: #fff; overflow: hidden; height: 100vh
 .podium div { display: grid; grid-template-columns: 9vw minmax(0, 1fr) auto; align-items: center; gap: 1.4vw; background: var(--court); border-radius: 1vmin; padding: 1.4vmin 1.6vw; font-family: var(--display); font-size: 6vmin; font-weight: 600; }
 .podium div:first-child { background: var(--gold); color: var(--ink); font-size: 8vmin; }
 .podium .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* mixed couples: the men's and the women's tables side by side in each board, and two podiums at the end */
+.tvsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.4vw; }
+.tvcol { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.tvcol .lab, .podium2 .lab { font-family: var(--display); font-weight: 700; font-size: 2.4vmin; letter-spacing: .2em; text-transform: uppercase; color: #a9c3e0; padding: .2vmin 0 .5vmin; }
+.tvcol .tvempty { padding: .4vmin 0; }
+.podium2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2vw; align-items: start; }
+.podium2 .lab { font-size: 3.4vmin; color: var(--gold); padding-bottom: 1vmin; }
+.podium2 .podium div { grid-template-columns: 5.6vw minmax(0, 1fr) auto; gap: 1vw; padding: 1.2vmin 1.2vw; font-size: 3.8vmin; }
+.podium2 .podium div:first-child { font-size: 4.6vmin; }
+.podium2 .pcol { min-width: 0; }
 /* the winner's crown: hidden beside the name while its double dances around the screen, then it pops back in */
 .tvcourt .tm .crown { display: inline-block; }
 .tvcourt .tm .crown.away { visibility: hidden; }
@@ -739,12 +759,15 @@ body.tv.themed.bright .tvrow .nm .rt { color: var(--t-hi); }
 
   body.tv .podium div { font-size: 4.2vmin; }
   body.tv .podium div:first-child { font-size: 4.5vmin; }
+  body.tv .podium2 .podium div { font-size: 3.2vmin; grid-template-columns: 9vw minmax(0, 1fr) auto; }
+  body.tv .podium2 .podium div:first-child { font-size: 3.6vmin; }
   body.tv.hasbtn .tvroot { padding-bottom: 9.4vmin; }
   body.tv .tvleft, body.tv.hasbtn .tvleft { padding-bottom: 0; }
   body.tv .tvright { flex-direction: row; gap: 2.2vw; }
   body.tv .tvright .tvboard { flex: 1 1 0 !important; min-width: 0; padding: 1.4vmin 2vw 1.2vmin; }
   body.tv .tvright .tvboard.wide { flex: 2 1 0 !important; }      /* a long list in two columns gets two thirds of the width */
   body.tv .tvright .tvboard.wide + .tvboard.wide, body.tv .tvright .tvboard.wide:first-child:last-child { flex: 1 1 0 !important; }
+  body.tv .tvright.mixed { flex-direction: column; gap: 1.6vmin; }      /* mixed couples: today above the month, each with its men and its women */
   body.tv .tvcourt { grid-template-columns: 17vw minmax(0, 1fr) auto minmax(0, 1fr); gap: 2.2vw; padding-right: 2.6vw; }
   body.tv .tvcourt .mid { min-width: 8vw; }
   body.tv .tvbottom { gap: 2.2vw; }
@@ -968,6 +991,7 @@ body.tv.themed .tvbar[data-own] { border-bottom-color: var(--bar-ink, #0e2238) !
 body.board { background: #050f1d; color: #fff; margin: 0; font-family: var(--body); }
 body.board #app { max-width: 640px; margin: 0 auto; padding: 0 0 calc(28px + env(safe-area-inset-bottom, 0px)); }
 .bd-top { display: flex; gap: 8px; padding: 10px 12px 8px; }
+.bd-top.bd-g { padding-top: 0; }      /* mixed couples: the men's or the women's table */
 .bd-tab { flex: 1 1 0; min-height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.28); background: transparent; color: #fff; font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .bd-tab.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 /* the picture is as tall as the screen allows, so one screenshot holds all of it */

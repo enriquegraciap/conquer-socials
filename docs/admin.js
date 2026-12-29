@@ -114,6 +114,7 @@
     return Object.keys(rd.entries).length ? rd : null;
   }
   function regularsFrom(all) {
+    if (E.formatOf((state.series[state.seriesId] || {}).format).mixed) return regularsMixed(all);
     var seen = {}, out = [];
     Object.keys(all || {}).sort().reverse().forEach(function (month) {
       Object.keys(all[month] || {}).forEach(function (sid) {
@@ -123,6 +124,26 @@
           seen[k] = true; out.push({ key: k, name: en[k].name, players: en[k].players });
         });
       });
+    });
+    return out.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  }
+  // Mixed couples: everyone who played before, by the couple they came as last time (a man and a woman), or alone.
+  function regularsMixed(all) {
+    var who = {}, out = [], used = {};
+    Object.keys(all || {}).sort().forEach(function (month) {                       // oldest first: the latest night has the last word
+      Object.keys(all[month] || {}).sort().forEach(function (sid) {
+        var en = (all[month][sid] || {}).entries || {};
+        Object.keys(en).forEach(function (k) { var e = en[k]; if (e && e.name) who[e.name] = { g: e.g === 'm' || e.g === 'w' ? e.g : null, mate: e.mate || null }; });
+      });
+    });
+    Object.keys(who).sort().forEach(function (nm) {
+      var p = who[nm], q = p.mate ? who[p.mate] : null;
+      if (used[nm]) return;
+      if (q && q.mate === nm && p.g && q.g && p.g !== q.g && !used[p.mate]) {
+        used[nm] = used[p.mate] = true;
+        var man = p.g === 'm' ? nm : p.mate, woman = p.g === 'm' ? p.mate : nm;
+        out.push({ key: E.entityKey([man, woman]), name: man + ' & ' + woman, players: [man, woman], couple: [man, woman] });
+      } else { used[nm] = true; out.push({ key: E.entityKey([nm]), name: nm, players: [nm], g: p.g }); }
     });
     return out.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
   }
@@ -409,6 +430,8 @@
               ? 'Everyone signs up alone and plays with and against as many different people as possible: every round is a new random mix, four to a court. No King’s Court, nobody moves up or down. With more players than places, everyone sits out the same number of times. Points and the leaderboard are per player.'
               : f === 'rr-fixed'
               ? 'Couples sign up together and stay together. Every round each couple meets a different couple, at random, until everyone has played everyone. No King’s Court. With more couples than places, everyone sits out the same number of times. Points and the leaderboard are per couple.'
+              : f === 'kings-mixed'
+              ? 'Couples sign up together, a man and a woman, and play round 1 together. Then the pairs split: winners move up a court, losers move down, and every pair is always a man and a woman. Separate leaderboards for the men and the women, for the day and the month.'
               : f === 'kings-individual'
               ? 'Everyone signs up alone. After each round the pairs split: the two winners move up a court and face each other with new partners, the two losers move down and split. Points and the leaderboard are per player.'
               : 'Couples sign up together and stay together all night. Winners move up a court, losers move down. Points and the leaderboard are per couple.')
@@ -480,6 +503,18 @@
     var summary = !C ? 'Pick the courts first.' : N < W.per ? (W.solo ? 'Add at least four players.' : 'Add at least two teams.') :
       N + ' ' + W.many + ' on ' + k + (k === 1 ? ' court' : ' courts') + ': ' + (W.per * k) + ' play, ' + (sit ? sit + (sit === 1 ? ' sits' : ' sit') + ' out each round.' : 'nobody sits out.') +
       (k < C ? ' Only the top ' + k + ' of your ' + C + ' courts are needed.' : '');
+    var mixed = E.isMixed(s), ready = N >= 2 && !!C;
+    if (mixed) {                                        // two men and two women to a court
+      var mw = E.mixedCount(s), unmarked = E.activeTeams(s).filter(function (t) { return !E.genderOf(s, t.id); }).length;
+      k = Math.min(C, Math.floor(mw.m / 2), Math.floor(mw.w / 2));
+      var sm = mw.m - 2 * k, sw = mw.w - 2 * k, people = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+      summary = !C ? 'Pick the courts first.' : unmarked ? 'Mark everyone as a man or a woman: tap the ? by ' + (unmarked === 1 ? 'the name' : 'each name') + ' that has one.' :
+        mw.m < 2 || mw.w < 2 ? 'Add at least two couples: two men and two women for a court.' :
+        people(mw.m, 'man', 'men') + ' and ' + people(mw.w, 'woman', 'women') + ' on ' + k + (k === 1 ? ' court' : ' courts') + ': ' + (4 * k) + ' play, ' +
+        (sm || sw ? [sm ? people(sm, 'man', 'men') : '', sw ? people(sw, 'woman', 'women') : ''].filter(Boolean).join(' and ') + ((sm + sw) === 1 ? ' sits' : ' sit') + ' out each round.' : 'nobody sits out.') +
+        (k < C ? ' Only the top ' + k + ' of your ' + C + ' courts are needed.' : '');
+      ready = !!C && !unmarked && mw.m >= 2 && mw.w >= 2;
+    }
     // Portrait (how the iPad is used): courts, round 1, teams, then a Start bar that stays at the bottom.
     // Landscape: teams on the left, the rest on the right.
     return h('div', { class: 'wrap' }, [
@@ -487,7 +522,10 @@
         h('div', { class: 'a-teams' }, teamsPanel(s, true)),
         h('div', { class: 'a-courts' }, courtsPanel(s)),
         h('div', { class: 'a-r1' },
-          E.isRR(s) ? h('div', { class: 'panel' }, [
+          mixed ? h('div', { class: 'panel' }, [
+            h('h2', null, 'Round 1'),
+            h('p', { class: 'hint', style: 'margin-top:0' }, 'Every couple plays round 1 together, drawn onto the courts at random. From round 2 the pairs split: winners move up a court, losers move down, and every pair is a man and a woman. The men and the women each have their own leaderboard.')
+          ]) : E.isRR(s) ? h('div', { class: 'panel' }, [
             h('h2', null, 'Rounds'),
             h('p', { class: 'hint', style: 'margin-top:0' }, W.solo ? 'Every round is a new random mix: four to a court, with the partners and opponents each player has met least so far.' : 'Every round each team meets a team it has not played yet, at random, until everyone has played everyone.'),
             h('p', { class: 'hint' }, 'With more ' + W.many + ' than places, everyone sits out the same number of times, and nobody twice in a row if it can be avoided.')
@@ -514,7 +552,7 @@
             btn('Start night', 'gold', function () {
               commit(function (x) { x.date = E.localDate(new Date()); x.month = x.date.slice(0, 7); x.start = E.localTime(new Date()); E.startNight(x); });
               toast('Round 1 is on the TV.');
-            }, { disabled: N < 2 || !C, id: 'startNight' })
+            }, { disabled: !ready, id: 'startNight' })
           ]))
       ])
     ]);
@@ -699,6 +737,7 @@
   }
 
   function teamsPanel(s, setup) {
+    if (E.isMixed(s)) return couplesPanel(s, setup);
     var teams = E.teamList(s), cur = E.currentRound(s), W = words(s);
     var add = function () {
       var p = W.solo ? [state.ui.p1] : [state.ui.p1, state.ui.p2];
@@ -771,6 +810,75 @@
       !teams.length ? h('p', { class: 'hint' }, W.solo ? 'No players yet. Type a name and press Add player.' : 'No teams yet. Type the two players and press Add team.') : null
     ]);
   }
+  // Mixed couples: a couple is added together, the man and the woman; the list shows everyone by couple, each with M or W
+  // (tap it to change). Someone who came alone is added in the man's or the woman's box and partners another single.
+  function couplesPanel(s, setup) {
+    var cur = E.currentRound(s), all = E.teamList(s), n = E.mixedCount(s);
+    var add = function () {
+      if (!(state.ui.p1 + state.ui.p2).trim()) return;
+      var res = commit(function (x) { return E.addCouple(x, state.ui.p1, state.ui.p2); });
+      if (!res) toast('Already on the list.');
+      else { state.ui.p1 = ''; state.ui.p2 = ''; if (!setup) toast(res.name + (res.added.length > 1 ? ' join' : ' joins') + ' from the next round.'); }
+      state.ui.focus = 'p1'; render();
+    };
+    var status = function (t, mate) {
+      if (t.left) return 'Left';
+      if (setup || !cur) return mate ? 'with ' + teamNameOf(mate) : 'no partner yet';
+      var c = cur.courts.filter(function (c) { return !c.void && !!E.sideOf(c, t.id); })[0];
+      if (c) return 'Court ' + c.court;
+      return cur.sitting.indexOf(t.id) >= 0 ? 'Sitting out' : 'Joins next round';
+    };
+    var rows = [], seen = {};                       // by couple, as they play round 1; then whoever has left
+    E.couplesOf(s).forEach(function (c) {
+      [c.m, c.w].forEach(function (id, i) { if (id && !seen[id]) { seen[id] = true; rows.push({ t: s.teams[id], first: i === 0 || !c.m, mate: c.m && c.w ? (i === 0 ? c.w : c.m) : null }); } });
+    });
+    all.forEach(function (t) { if (!seen[t.id]) rows.push({ t: t, first: true, mate: null }); });
+    var flip = function (t) {
+      var g = E.genderOf(s, t.id) === 'm' ? 'w' : 'm';
+      commit(function (x) { E.setGender(x, t.id, g); });
+      toast(t.name + ' is now marked as a ' + (g === 'm' ? 'man' : 'woman') + (setup ? '.' : '. It counts from the next round.'));
+      render();
+    };
+    var have = {};
+    all.forEach(function (t) { if (!t.left) have[t.name.toLowerCase()] = true; });
+    var regs = state.regulars.filter(function (r) { return r.players.some(function (p) { return !have[p.toLowerCase()]; }); });
+    var addReg = function (r) {
+      var res = commit(function (x) { return r.couple ? E.addCouple(x, r.couple[0], r.couple[1]) : r.g === 'w' ? E.addCouple(x, '', r.name) : E.addCouple(x, r.name, ''); });
+      if (res && !setup) toast(res.name + ' from the next round.');
+      if (res && !r.couple && !r.g) toast(r.name + ' is on the list as a man. Tap the M to change it.');
+    };
+    return h('div', { class: 'panel' }, [
+      h('h2', null, ['Couples', h('small', null, n.m + (n.m === 1 ? ' man, ' : ' men, ') + n.w + (n.w === 1 ? ' woman' : ' women') + (setup ? ' entered' : ' playing ' + E.dayWord(s).toLowerCase()))]),
+      h('div', { class: 'addteam' }, [
+        h('input', { type: 'text', id: 'p1', placeholder: 'Man', value: state.ui.p1, maxlength: 30, autocapitalize: 'words', autocomplete: 'off', 'aria-label': 'The man’s name',
+          oninput: function (e) { state.ui.p1 = e.target.value; }, onkeydown: function (e) { if (e.key === 'Enter') document.getElementById('p2').focus(); } }),
+        h('span', { class: 'amp' }, '&'),
+        h('input', { type: 'text', id: 'p2', placeholder: 'Woman', value: state.ui.p2, maxlength: 30, autocapitalize: 'words', autocomplete: 'off', 'aria-label': 'The woman’s name',
+          oninput: function (e) { state.ui.p2 = e.target.value; }, onkeydown: function (e) { if (e.key === 'Enter') add(); } }),
+        btn(setup ? 'Add couple' : 'Add late couple', 'primary', add, { id: 'addTeam' })
+      ]),
+      h('p', { class: 'hint', style: 'margin:6px 0 0' }, 'Someone who came alone: type the name in the Man or the Woman box only. They partner another single for round 1.'),
+      S.voiceURL && V && V.supported ? h('div', { class: 'row', style: 'margin-top:10px' }, [
+        btn([h('span', { 'aria-hidden': 'true' }, '\uD83C\uDFA4 '), 'Speak the names'], '', openVoice, { id: 'speakNames' }),
+        h('span', { class: 'hint', style: 'margin:0' }, 'Say each couple, the man first; check the list; add them all at once.')
+      ]) : null,
+      regs.length ? h('div', null, [h('p', { class: 'hint' }, 'Played before (tap to add):'), h('div', { class: 'regulars' }, regs.map(function (r) {
+        return h('button', { type: 'button', onclick: function () { addReg(r); } }, '+ ' + r.name);
+      }))]) : null,
+      h('ul', { class: 'teamlist couples' }, rows.map(function (row) {
+        var t = row.t, g = E.genderOf(s, t.id);
+        return h('li', { class: (t.left ? 'gone' : '') + (row.first ? ' cpl' : '') }, [
+          h('button', { type: 'button', class: 'gtag ' + (g || 'none'), 'data-g': t.name, disabled: !!t.left, 'aria-label': (g ? (g === 'm' ? 'Man' : 'Woman') + '. Tap to change ' : 'Not marked. Tap to mark ') + t.name, onclick: function () { flip(t); } }, g === 'm' ? 'M' : g === 'w' ? 'W' : '?'),
+          h('button', { type: 'button', class: 'nm nmbtn', 'data-edit': t.name, 'aria-label': 'Edit the name of ' + t.name, onclick: function () { editTeam(t); } }, t.name),
+          h('span', { class: 'st' }, status(t, row.mate)),
+          btn('Edit', 'small', function () { editTeam(t); }, { 'aria-label': 'Edit ' + t.name }),
+          t.left ? btn('Bring back', 'small', function () { commit(function (x) { x.teams[t.id].left = null; }); toast(t.name + ' rejoins from the next round.'); render(); })
+            : btn('Remove', 'small danger', function () { removeTeam(t); }, { 'aria-label': 'Remove ' + t.name })
+        ]);
+      })),
+      !all.length ? h('p', { class: 'hint' }, 'No couples yet. Type the man’s and the woman’s names and press Add couple.') : null
+    ]);
+  }
   // ---- Speak the names: record, let the speech service write the names down, check them, add them.
   var voiceTimer = null;
   function openVoice() { state.ui.modal = { type: 'voice', step: 'idle', items: [], msg: '' }; render(); }
@@ -791,7 +899,7 @@
   }
   function voiceClock(m) { var sec = Math.floor((Date.now() - m.t0) / 1000); return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60); }
   function voiceStop() {
-    var m = state.ui.modal, s = state.session, solo = E.isSolo(s);
+    var m = state.ui.modal, s = state.session, solo = E.isSolo(s) && !E.isMixed(s);      // (mixed couples are said as couples)
     clearInterval(voiceTimer);
     m.step = 'work'; render();
     // names the club already knows help the service spell what it hears
@@ -832,16 +940,16 @@
     });
   }
   function voiceAdd() {
-    var m = state.ui.modal, solo = E.isSolo(state.session), added = 0, skipped = [];
+    var m = state.ui.modal, mixed = E.isMixed(state.session), solo = E.isSolo(state.session) && !mixed, added = 0, skipped = [];
     var late = state.session.status !== 'setup';
     commit(function (x) {
       m.items.forEach(function (it) {
         var p = solo ? [it.p1] : [it.p1, it.p2];
         if (!p.join('').trim()) return;
-        if (E.addTeam(x, p)) added++; else skipped.push(E.teamName(p));
+        if (mixed ? E.addCouple(x, it.p1, it.p2) : E.addTeam(x, p)) added++; else skipped.push(E.teamName(p));
       });
     });
-    var W = words(state.session);
+    var W = mixed ? { one: 'couple', many: 'couples' } : words(state.session);
     state.ui.modal = null;
     toast(added + ' ' + (added === 1 ? W.one : W.many) + ' added' + (late && added ? ' from the next round' : '') + '.' + (skipped.length ? ' Already on the list: ' + skipped.join(', ') + '.' : ''));
     render();
@@ -978,7 +1086,12 @@
               h('span', { class: 'big' }, cur ? roundTitle(cur) : 'Round 1'),
               h('span', { class: 'hint' }, !cur ? 'Add ' + words(s).many + ' and courts to begin.' : (wheel ? 'Sets to ' + E.roundSetTo(s, cur) + '. ' : '') + (left ? left + (left === 1 ? ' match' : ' matches') + ' still to score.' + (wheel ? '' : ' The next round appears when the last score goes in.') : ''))
             ]),
-            cur ? h('div', { class: 'courtcards' }, cur.courts.map(function (c, i) { return courtCard(s, cur, c, i, false); })) : null,
+            cur ? h('div', { class: 'courtcards' }, cur.courts.map(function (c, i) { return courtCard(s, cur, c, i, false); }))
+              : wheel ? null : h('div', { class: 'row', style: 'margin-top:8px' }, btn('Draw round 1', 'gold', function () {
+                var ok = commit(function (x) { return E.advance(x); });
+                toast(ok ? 'Round 1 is on the TV.' : 'Round 1 needs courts and enough ' + words(s).many + (E.isMixed(s) ? ' (two men and two women for a court).' : '.'));
+                render();
+              }, { id: 'drawFirst' })),
             cur && cur.sitting.length ? h('p', { class: 'sitlist' }, [h('b', null, 'Sitting out: '), cur.sitting.map(teamNameOf).join(', ')]) : null,
             waiting.length ? h('p', { class: 'sitlist' }, [h('b', null, 'Joining next round: '), waiting.map(function (t) { return t.name; }).join(', ')]) : null,
             h('div', { class: 'row end', style: 'margin-top:8px' }, [
@@ -1013,6 +1126,7 @@
 
   function boardPanel(s, title) {
     var rows = E.dayBoard(s), teams = !!rows.length && !!rows[0].isTeam;
+    if (E.isMixed(s)) return mixedBoardPanel(s, title, rows);
     return h('div', { class: 'panel' }, [
       h('h2', null, [title, h('small', null, E.multOf(s) > 1 ? 'double points: 2 for every game won' : 'a point for every game won')]),
       rows.length ? h('table', { class: 'board' }, [
@@ -1022,6 +1136,23 @@
         }))
       ]) : h('p', { class: 'hint' }, 'Nothing yet.'),
       // the phone page players can share: this night and the month, in the social's own look (the same address every week)
+      rows.length ? h('p', { class: 'hint', style: 'margin:10px 0 0' }, h('a', { href: S.here('board', { s: state.seriesId }), target: '_blank', rel: 'noopener', id: 'boardLink' }, 'Leaderboard to share (phone page)')) : null
+    ]);
+  }
+
+  function mixedBoardPanel(s, title, rows) {
+    var sp = E.byGender(rows);
+    var table = function (label, list) {
+      return h('div', { class: 'gboard' }, [h('h3', null, label), list.length ? h('table', { class: 'board' }, [
+        h('thead', null, h('tr', null, [h('th', null, ''), h('th', null, 'Player'), h('th', null, 'Played'), h('th', null, 'Won'), h('th', null, 'Sat'), h('th', null, 'Points')])),
+        h('tbody', null, list.map(function (r) {
+          return h('tr', null, [h('td', null, String(r.rank)), h('td', null, r.name), h('td', { class: 'num' }, String(r.played)), h('td', { class: 'num' }, String(r.wins)), h('td', { class: 'num' }, String(r.sitOuts)), h('td', { class: 'pts num' }, String(r.points))]);
+        }))
+      ]) : h('p', { class: 'hint' }, 'Nothing yet.')]);
+    };
+    return h('div', { class: 'panel', id: 'mixedBoard' }, [
+      h('h2', null, [title, h('small', null, E.multOf(s) > 1 ? 'double points: 2 for every game won' : 'a point for every game won')]),
+      table('Men', sp.m), table('Women', sp.w), sp.x.length ? table('Not marked as a man or a woman', sp.x) : null,
       rows.length ? h('p', { class: 'hint', style: 'margin:10px 0 0' }, h('a', { href: S.here('board', { s: state.seriesId }), target: '_blank', rel: 'noopener', id: 'boardLink' }, 'Leaderboard to share (phone page)')) : null
     ]);
   }
@@ -1127,7 +1258,7 @@
       };
       body = [h('h3', null, 'Switch ' + swW.many),
         h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, 'Tap two ' + swW.many + ': they change places for ' + (swR ? roundTitle(swR).toLowerCase() : 'this round') + '. Tap one who is sitting out and one on a court to bring them in.' +
-          (swWheel ? ' On a wheel day the two also change teams until the next spin.' : '')),
+          (swWheel ? ' On a wheel day the two also change teams until the next spin.' : '') + (E.isMixed(s) ? ' A man switches with a man, a woman with a woman.' : '')),
         h('div', { class: 'swlist' }, swOpen.map(function (c) {
           return h('div', { class: 'swcourt' }, [h('b', null, (c.label ? c.label + ' · ' : '') + 'Court ' + c.court + (!swWheel && E.isKingsCourt(s, swR, c) ? ' · King’s' : '')), swSide(c, 'a'), h('span', { class: 'swvs' }, 'vs'), swSide(c, 'b')]);
         }).concat(swOff.length ? [h('div', { class: 'swcourt off' }, [h('b', null, 'Not playing this round'), h('div', { class: 'swside' }, swOff.map(swChip))])] : [])),
@@ -1146,7 +1277,7 @@
       var saveName = function () {
         var v1 = parseRating(m.r1), v2 = E.isSolo(s) ? null : parseRating(m.r2);
         if (v1 === undefined || v2 === undefined) { toast('A WPR rating is a number like 4.37. Leave it empty for NR.'); return render(); }
-        var out = commit(function (x) { return E.renameTeam(x, m.id, E.isSolo(s) ? [m.p1] : [m.p1, m.p2]); });
+        var out = commit(function (x) { var o = E.renameTeam(x, m.id, E.isSolo(s) ? [m.p1] : [m.p1, m.p2]); if (o.ok && m.g && m.g !== E.genderOf(x, m.id)) E.setGender(x, m.id, m.g); return o; });
         if (!out.ok) { toast(out.error); return render(); }
         saveRatings(out.players.map(function (nm, i) { return { name: nm, value: i === 0 ? v1 : v2 }; }), (m.old || []).map(function (nm) { return E.keyOf(nm); }));
         state.ui.modal = null;
@@ -1158,6 +1289,10 @@
         h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, 'Was “' + m.was + '”. The change shows in every round tonight, on the leaderboards, and on this player’s earlier nights.'),
         h('input', { type: 'text', id: 'rn1', placeholder: 'Player name', value: m.p1, maxlength: 30, autocapitalize: 'words', autocomplete: 'off',
           oninput: function (e) { m.p1 = e.target.value; }, onkeydown: function (e) { if (e.key === 'Enter') saveName(); } }),
+        E.isMixed(s) ? h('div', { class: 'seg', style: 'margin-top:4px' }, [['m', 'Man'], ['w', 'Woman']].map(function (o) {
+          var on = (m.g || E.genderOf(s, m.id)) === o[0];
+          return h('button', { type: 'button', class: on ? 'on' : '', 'data-gender': o[0], 'aria-pressed': on ? 'true' : 'false', onclick: function () { m.g = o[0]; render(); } }, o[1]);
+        })) : null,
         ratingRow([['rt1', 'r1', m.p1 || 'Player']]),
         h('div', { class: 'row end' }, [btn('Cancel', '', closeModal), btn('Save', 'primary', saveName, { id: 'saveNames' })])]
       : [h('h3', null, 'Edit names'),
@@ -1172,10 +1307,11 @@
         ratingRow([['rt1', 'r1', m.p1 || 'Player 1'], ['rt2', 'r2', m.p2 || 'Player 2']]),
         h('div', { class: 'row end' }, [btn('Cancel', '', closeModal), btn('Save', 'primary', saveName, { id: 'saveNames' })])];
     } else if (m.type === 'voice') {
-      var vs = E.isSolo(s), vw = words(s);
+      var vmx = E.isMixed(s), vs = E.isSolo(s) && !vmx, vw = vmx ? { one: 'couple', many: 'couples' } : words(s);
       if (m.step === 'idle' || m.step === 'asking') {
         body = [h('h3', null, 'Speak the names'),
           h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, vs ? 'Press Start, then say the players’ names one after another, first and last name: “Ana Lopez, Bruno Diaz, Carla Ruiz…”. Up to a minute.'
+            : vmx ? 'Press Start, then say the couples one after another, the man first: “Carter and Kasey Maclean. Spencer and Lexi Mecham…”. Up to a minute.'
             : 'Press Start, then say the couples one after another: “Carter and Kasey Maclean. Lexi and Spencer Mecham…”. Up to a minute.'),
           h('p', { class: 'hint', style: 'margin:0' }, 'You will see the list and can correct it before anything is added.'),
           h('div', { class: 'row end' }, [btn('Cancel', '', closeVoice), btn(m.step === 'asking' ? 'Waiting for the microphone…' : 'Start', 'primary', voiceStart, { id: 'voiceStart', disabled: m.step === 'asking' })])];
@@ -1197,10 +1333,10 @@
         body = [h('h3', null, 'Check the names'),
           h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, 'Correct any spelling, remove what should not be there, then add them.'),
           h('div', { class: 'voicelist' }, m.items.map(function (it, i) {
-            var dup = have[E.entityKey(vs ? [it.p1] : [it.p1, it.p2])];
+            var dup = vmx ? [it.p1, it.p2].filter(function (x) { return x.trim(); }).every(function (x) { return have[E.entityKey([x])]; }) : have[E.entityKey(vs ? [it.p1] : [it.p1, it.p2])];
             var field = function (k, ph) { return h('input', { type: 'text', id: 'vn' + i + k, placeholder: ph, value: it[k], maxlength: 30, autocapitalize: 'words', autocomplete: 'off', oninput: function (e) { it[k] = e.target.value; } }); };
             return h('div', { class: 'voicerow' + (vs ? ' solo' : '') + (dup ? ' dup' : '') }, [
-              field('p1', vs ? 'Player' : 'Player 1'), vs ? null : h('span', { class: 'amp' }, '&'), vs ? null : field('p2', 'Player 2'),
+              field('p1', vs ? 'Player' : vmx ? 'Man' : 'Player 1'), vs ? null : h('span', { class: 'amp' }, '&'), vs ? null : field('p2', vmx ? 'Woman' : 'Player 2'),
               btn('\u00d7', 'small', function () { m.items.splice(i, 1); render(); }, { 'aria-label': 'Remove this line' }),
               dup ? h('span', { class: 'hint dupnote' }, 'already on the list') : null]);
           })),

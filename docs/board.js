@@ -14,7 +14,7 @@
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var W = 1080, H = 1920, GOLD = '#f4b63f', DISPLAY = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', SCRIPT = 'Knewave, "Barlow Condensed", Arial, sans-serif';
   var app = document.getElementById('app'), params = new URLSearchParams(location.search), id = params.get('s') || '';
-  var st = { series: null, night: null, nightRows: [], table: '', month: '', monthRows: [], nights: 0, view: params.get('view') === 'month' ? 'month' : 'night', me: '', imgs: {}, tile: null, sig: '', busy: false };
+  var st = { series: null, night: null, nightRows: [], table: '', month: '', monthRows: [], nights: 0, view: params.get('view') === 'month' ? 'month' : 'night', g: params.get('g') === 'w' ? 'w' : 'm', me: '', imgs: {}, tile: null, sig: '', busy: false };
   try { st.me = localStorage.getItem('socials.board.me') || ''; } catch (e) { /* private mode */ }
 
   function h(tag, attrs, kids) {
@@ -30,6 +30,10 @@
   function shortDate(d) { var x = new Date(d + 'T12:00:00'); return DAYS[x.getDay()].slice(0, 3) + ', ' + MONTHS[x.getMonth()].slice(0, 3) + ' ' + x.getDate(); }
   // a night that is being played now (not one that was simply never closed)
   function onNow(doc) { return !!doc && doc.status !== 'ended' && Math.abs(Date.now() - new Date(doc.date + 'T12:00:00').getTime()) < 36 * 3600000; }
+  // A mixed couples social has a table for the men and one for the women (st.g says which is shown).
+  function mixed() { return !!st.series && !!(E.FORMATS[st.series.format] || {}).mixed; }
+  function rowsNow() { var rows = st.view === 'night' ? st.nightRows : st.monthRows; return mixed() ? E.byGender(rows)[st.g] : rows; }
+  function gWord() { return mixed() ? (st.g === 'w' ? 'Women' : 'Men') : ''; }
   function monthName(m) { return st.table || MONTHS[Number(String(m).slice(5, 7)) - 1] || ''; }      // the table's own name ("Fall Series"), or the month
   function clubLine() { return 'Conquer Padel Club · ' + (S.club.name || 'Lehi'); }
   function image(src) {
@@ -117,7 +121,7 @@
     return p;
   }
   function draw(cv) {
-    var ctx = cv.getContext('2d'), p = palette(), night = st.view === 'night', rows = night ? st.nightRows : st.monthRows;
+    var ctx = cv.getContext('2d'), p = palette(), night = st.view === 'night', rows = rowsNow();
     cv.width = W; cv.height = H;
     ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
     // ---- banner: the social's colours and motif (or its own logos on its own colour), its name in the club's script
@@ -191,6 +195,7 @@
 
     // ---- what this is
     var label = night ? longDate(st.night.date) : st.table ? st.monthRows.length + (st.monthRows.length === 1 ? ' player' : ' players') : st.nights + (st.nights === 1 ? ' night played' : ' nights played');
+    if (mixed()) label = gWord() + ' \u00b7 ' + label;          // which of the two tables this is
     var head = night ? (st.night.status === 'ended' ? 'Final standings' : onNow(st.night) ? 'Standings so far' : 'Standings') : monthName(st.month) + ' leaderboard';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = GOLD; ctx.font = '600 38px ' + DISPLAY; caps(ctx, label.toUpperCase(), W / 2, 448, 5);
@@ -264,10 +269,10 @@
 
   // ---------------------------------------------------------------- the page
   var card = null;
-  function fileName() { return String(st.series.name || 'leaderboard').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + (st.view === 'night' ? st.night.date : st.month) + '.png'; }
+  function fileName() { return String(st.series.name || 'leaderboard').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + (st.view === 'night' ? st.night.date : st.month) + (mixed() ? '-' + gWord().toLowerCase() : '') + '.png'; }
   function shareText() {
-    var rows = st.view === 'night' ? st.nightRows : st.monthRows, top = rows.slice(0, 3).map(function (r) { return r.rank + '. ' + r.name + ' (' + r.points + ')'; }).join(', ');
-    return (st.series.name || 'Padel social') + (st.view === 'night' ? ', ' + longDate(st.night.date) : ', ' + monthName(st.month) + ' leaderboard') + (top ? ': ' + top : '') + '. ' + clubLine();
+    var rows = rowsNow(), top = rows.slice(0, 3).map(function (r) { return r.rank + '. ' + r.name + ' (' + r.points + ')'; }).join(', ');
+    return (st.series.name || 'Padel social') + (mixed() ? ' (' + gWord().toLowerCase() + ')' : '') + (st.view === 'night' ? ', ' + longDate(st.night.date) : ', ' + monthName(st.month) + ' leaderboard') + (top ? ': ' + top : '') + '. ' + clubLine();
   }
   function note(msg) { var n = document.getElementById('bdnote'); if (n) { n.textContent = msg; n.hidden = !msg; clearTimeout(note.t); note.t = setTimeout(function () { n.hidden = true; }, 5000); } }
   function share() {
@@ -305,17 +310,19 @@
       return;
     }
     document.title = (st.series.name || 'Leaderboard') + ' · leaderboard';
-    var night = st.view === 'night', rows = night ? st.nightRows : st.monthRows;
+    var night = st.view === 'night', rows = rowsNow();
     card = h('canvas', { class: 'bd-card', id: 'card', role: 'img' });
     draw(card);
     var tab = function (v, text) { return h('button', { type: 'button', class: 'bd-tab' + (st.view === v ? ' on' : ''), 'data-view': v, 'aria-pressed': st.view === v ? 'true' : 'false', onclick: function () { st.view = v; render(); } }, text); };
+    var gtab = function (g, text) { return h('button', { type: 'button', class: 'bd-tab' + (st.g === g ? ' on' : ''), 'data-g': g, 'aria-pressed': st.g === g ? 'true' : 'false', onclick: function () { st.g = g; render(); } }, text); };
     app.replaceChildren(
       h('div', { class: 'bd-top' }, [st.night ? tab('night', onNow(st.night) ? E.dayWord(st.night) : shortDate(st.night.date)) : null, tab('month', monthName(st.month) || 'Month')]),
+      mixed() ? h('div', { class: 'bd-top bd-g' }, [gtab('m', 'Men'), gtab('w', 'Women')]) : null,
       h('div', { class: 'bd-stage' }, card),
       h('div', { class: 'bd-acts' }, [h('button', { type: 'button', class: 'bd-share', id: 'share', onclick: share }, 'Share'), h('button', { type: 'button', class: 'bd-link', id: 'copy', onclick: copyLink }, 'Copy link')]),
       h('p', { class: 'bd-note', id: 'bdnote', hidden: true, role: 'status' }, ''),
       h('div', { class: 'bd-list' }, [
-        h('h2', null, [night ? 'Everyone who played' : monthName(st.month) + ': everyone', h('small', null, 'Tap your name to mark it in the picture')]),
+        h('h2', null, [mixed() ? gWord() + (night ? ' who played' : ' in ' + monthName(st.month)) : night ? 'Everyone who played' : monthName(st.month) + ': everyone', h('small', null, 'Tap your name to mark it in the picture')]),
         h('ol', null, rows.map(function (r) {
           return h('li', null, h('button', { type: 'button', class: r.name === st.me ? 'me' : '', 'data-name': r.name, 'aria-pressed': r.name === st.me ? 'true' : 'false', onclick: function () { pickMe(r.name); } },
             [h('span', { class: 'rk' }, String(r.rank)), h('span', { class: 'nm' }, r.name), h('span', { class: 'dt' }, night ? r.wins + ' won of ' + r.played : st.table ? '' : r.nights + (r.nights === 1 ? ' night' : ' nights')), h('b', null, String(r.points))]));

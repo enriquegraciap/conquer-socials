@@ -685,8 +685,10 @@
             if (d && d.brought) docs[k] = d;
             else if (d && d.status === 'ended' && d.entries) { docs[k] = d; nights++; if (String(d.date).slice(0, 7) === month) thisMonth = true; }
           });
-          var rows = thisMonth && nights ? E.monthlyBoard(docs).filter(function (r) { return r.points > 0; }).slice(0, 3) : [];   // (a series table is shown in the months it was played in)
-          if (rows.length) list.push({ id: id, name: series[id].name || '', format: (table && table.name) || FORMATS[series[id].format] || '', look: series[id].look || null, nights: nights, rows: rows });
+          var ranked = thisMonth && nights ? E.monthlyBoard(docs).filter(function (r) { return r.points > 0; }) : [];   // (a series table is shown in the months it was played in)
+          var card = function (key, label, rows) { if (rows.length) list.push({ id: key, name: (series[id].name || '') + label, format: (table && table.name) || FORMATS[series[id].format] || '', look: series[id].look || null, nights: nights, rows: rows.slice(0, 3) }); };
+          if ((E.FORMATS[series[id].format] || {}).mixed) { var sp = E.byGender(ranked); card(id + ':m', ' \u00b7 Men', sp.m); card(id + ':w', ' \u00b7 Women', sp.w); }
+          else card(id, '', ranked);
         });
         var sig = JSON.stringify(list.map(function (b) { return [b.id, b.name, b.nights, b.look && b.look.rev, b.rows.map(function (r) { return [r.name, r.points]; })]; }));
         var changed = sig !== fl.boardSig || month !== fl.month;
@@ -1034,8 +1036,13 @@
           h('div', 'how', plan ? plan.text : 'The wheel picks your partner. It spins when at least four players are here.')])]),
         s.courts.length ? h('div', 'tvsit', [h('div', 'lab', s.courts.length === 1 ? 'Court' : 'Courts'), h('div', 'names', s.courts.join(' · '))]) : h('div')]);
     }
+    var mixed = E.isMixed(s), couples = mixed ? E.couplesOf(s) : null;
+    var lines = mixed ? couples.map(function (c) { return [c.m, c.w].filter(Boolean).map(name).join(' & '); }) : teams.map(function (t) { return t.name; });
+    var full = mixed ? couples.filter(function (c) { return c.m && c.w; }).length : 0, alone = mixed ? couples.length - full : 0;
+    var ttl = !mixed ? teams.length + ' ' + E.formatOf(s).units + ' checked in'
+      : (full ? full + (full === 1 ? ' couple' : ' couples') : '') + (full && alone ? ' and ' : '') + (alone ? alone + (alone === 1 ? ' single' : ' singles') : '') + ' checked in';
     return h('div', 'tvleft', [head(E.dayWord(s, new Date()), false),
-      h('div', 'tvbig', teams.length ? [h('div', 'ttl', teams.length + ' ' + E.formatOf(s).units + ' checked in'), h('div', 'teams', teams.map(function (t) { return h('div', null, t.name); }))]
+      h('div', 'tvbig', teams.length ? [h('div', 'ttl', ttl), h('div', 'teams', lines.map(function (x) { return h('div', null, x); }))]
         : h('div', 'ttl', 'Starting soon')),
       s.courts.length ? h('div', 'tvsit', [h('div', 'lab', 'Courts'), h('div', 'names', s.courts.join(' · ') + (E.isRR(s) ? '' : '   (court ' + s.courts[s.courts.length - 1] + ' is King’s Court)'))]) : h('div')]);
   }
@@ -1109,6 +1116,14 @@
   }
   function endedLeft(s) {
     var rows = E.dayBoard(s).slice(0, 5);
+    if (E.isMixed(s)) {
+      var sp = E.byGender(E.dayBoard(s)), pod = function (label, list) {
+        return h('div', 'pcol', [h('div', 'lab', label), h('div', 'podium', list.slice(0, 5).map(function (r) { return h('div', null, [h('span', null, ordinal(r.rank)), h('span', 'nm', r.name), h('span', 'num', r.points + ' pts')]); }))]);
+      };
+      return h('div', 'tvleft', [head('Final standings', false),
+        h('div', 'tvbig', h('div', 'podium2', [pod('Men', sp.m), pod('Women', sp.w)])),
+        h('div', 'tvsit', [h('div', 'lab', 'Thank you'), h('div', 'names', 'See you next week.')])]);
+    }
     return h('div', 'tvleft', [head('Final standings', false),
       h('div', 'tvbig', h('div', 'podium', rows.map(function (r) { return h('div', null, [h('span', null, ordinal(r.rank)), h('span', 'nm', r.name), h('span', 'num', r.points + ' pts')]); }))),
       h('div', 'tvsit', [h('div', 'lab', 'Thank you'), h('div', 'names', 'See you next week.')])]);
@@ -1130,20 +1145,41 @@
     var byDay = s && !s.discarded ? E.isDaytime(s, s.status === 'setup' ? new Date() : null) : E.isDaytime(null, new Date());
     // a long series table under it: tonight's list goes in two columns sooner, so the letters of both stay large
     var crowded = Math.min(month.length, monthRows) > 16;
+    if (s && E.isMixed(s)) {                            // mixed couples: the men's and the women's tables, side by side
+      var day = E.byGender(tonight), mon = E.byGender(month);
+      var people = tonight.length ? day.m.length + (day.m.length === 1 ? ' man, ' : ' men, ') + day.w.length + (day.w.length === 1 ? ' woman' : ' women') : '';
+      return h('div', 'tvright mixed', [
+        splitBoard(byDay ? 'Today' : 'Tonight', people, [['Men', day.m], ['Women', day.w]], 'Waiting for players'),
+        splitBoard(mName, nights ? nights + (byDay ? (nights === 1 ? ' day' : ' days') : (nights === 1 ? ' night' : ' nights')) : '', [['Men', mon.m.slice(0, MONTH_ROWS)], ['Women', mon.w.slice(0, MONTH_ROWS)]], 'No results yet this month')
+      ]);
+    }
     return h('div', 'tvright', [
       board(byDay ? 'Today' : 'Tonight', tonight.length ? tonight.length + ' ' + tunit : '', tonight, tonight.length, 'Waiting for ' + tunit, crowded ? 8 : 0),
       board(mName, whole ? (month.length ? month.length + ' ' + unit : '') : nights ? nights + (byDay ? (nights === 1 ? ' day' : ' days') : (nights === 1 ? ' night' : ' nights')) : '', month.slice(0, monthRows), Math.min(month.length, monthRows), whole ? 'No results yet' : 'No results yet this month')
     ]);
   }
+  function boardRow(r) {
+    // gold, silver and bronze for places 1 to 3 once there are points; teams level on points share a medal
+    var medal = r.points > 0 && r.rank <= 3 ? MEDALS[r.rank - 1] : '';
+    return h('div', 'tvrow' + (r.rank === 1 && r.points > 0 ? ' lead' : ''), [h('span', 'md' + (medal && r.rank === 1 ? ' gold' : ''), medal), h('span', 'rk', String(r.rank)), h('span', 'nm', rated(r)), h('span', 'pt', String(r.points))]);
+  }
+  // Mixed couples: one board with two tables in it, the men's and the women's, each ranked on its own.
+  function splitBoard(title, sub, cols, empty) {
+    var most = Math.max.apply(null, cols.map(function (c) { return c[1].length; }));
+    var box = h('div', 'tvboard', [h('h2', null, [title, h('small', null, sub)]), most ? h('div', 'tvsplit', cols.map(function (c) {
+      var list = h('div', 'tvrows', c[1].map(boardRow));
+      list.setAttribute('data-per', String(Math.max(most, 1)));      // both tables with rows of the same height, side by side
+      list.style.gridTemplateRows = 'repeat(' + Math.max(most, 1) + ', minmax(0, 1fr))';
+      return h('div', 'tvcol', [h('div', 'lab', c[0]), c[1].length ? list : h('div', 'tvempty', '\u2013')]);
+    })) : h('div', 'tvempty', empty)]);
+    box.style.flexGrow = String(Math.max(most, 4) + 2.4);
+    return box;
+  }
   function board(title, sub, rows, count, empty, twoAt) {
     // a long list goes in two columns. On a portrait screen the two boards stand side by side: a long one then gets
     // two thirds of the width (CSS: .tvboard.wide), which is room for its two columns.
     var two = rows.length > (twoAt || 16);
-    var list = h('div', 'tvrows' + (two ? ' two' : ''), rows.map(function (r) {
-      // gold, silver and bronze for places 1 to 3 once there are points; teams level on points share a medal
-      var medal = r.points > 0 && r.rank <= 3 ? MEDALS[r.rank - 1] : '';
-      return h('div', 'tvrow' + (r.rank === 1 && r.points > 0 ? ' lead' : ''), [h('span', 'md' + (medal && r.rank === 1 ? ' gold' : ''), medal), h('span', 'rk', String(r.rank)), h('span', 'nm', rated(r)), h('span', 'pt', String(r.points))]);
-    }));
+    var list = h('div', 'tvrows' + (two ? ' two' : ''), rows.map(boardRow));
     if (two) list.style.gridTemplateRows = 'repeat(' + Math.ceil(rows.length / 2) + ', minmax(0, 1fr))';
     list.setAttribute('data-per', String(two ? Math.ceil(rows.length / 2) : Math.max(rows.length, 1)));
     var box = h('div', 'tvboard' + (two ? ' wide' : ''), [h('h2', null, [title, h('small', null, sub)]), rows.length ? list : h('div', 'tvempty', empty)]);
@@ -1169,6 +1205,12 @@
         return worst;
       };
       for (var w = tight(); w < 1 && size > floor && guard++ < 8; w = tight()) { size = Math.max(floor, size * Math.max(w, 0.8) * 0.985); list.style.fontSize = size + 'px'; }
+    });
+    // the two podiums of a mixed couples day: a long name is made smaller rather than cut off
+    Array.prototype.forEach.call(document.querySelectorAll('.podium2 .nm'), function (el) {
+      var size = parseFloat(getComputedStyle(el).fontSize), min = size * 0.55, guard = 0;
+      el.style.fontSize = '';
+      while (el.scrollWidth > el.clientWidth + 1 && size > min && guard++ < 20) { size *= 0.94; el.style.fontSize = size + 'px'; }
     });
     // The check-in list before the night starts: however many names there are, they all fit under the heading.
     // Tried in two, three and four columns; the arrangement that allows the largest letters wins.

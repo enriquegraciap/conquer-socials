@@ -97,14 +97,17 @@ String(input.pool || '').split('\n').forEach(line => {
   if (!j || !j.id || byId[j.id]) return;
   const name = String(((j.first_name || '') + ' ' + (j.last_name || '')).trim() || j.name || '').replace(/\s+/g, ' ').trim();
   if (!name) return;
-  byId[j.id] = { id: j.id, name: name, first: String(j.first_name || '').trim(), last: String(j.last_name || '').trim(), phone: String(j.phone || ''), raw: '', email: '' };
+  byId[j.id] = { id: j.id, name: name, first: String(j.first_name || '').trim(), last: String(j.last_name || '').trim(), phone: String(j.phone || ''), raw: '', email: '', sex: String(j.gender || j.sex || '') };
 });
 String(input.prime || '').split('|').filter(Boolean).forEach(cid => { if (byId[cid]) customers.push(byId[cid]); });
 if (!customers.length) return no('nobody is signed up in PlayByPoint');
-const results = parse(input.results_raw, {}) || {}, regular = {}, pairs = [];
+const results = parse(input.results_raw, {}) || {}, regular = {}, pairs = [], gOf = {}, mateOf = {};
 Object.keys(results).sort().forEach(month => Object.keys(results[month] || {}).sort().forEach(sid => {
   const en = (results[month][sid] || {}).entries || {};
-  Object.keys(en).forEach(k => { const p = (en[k] && en[k].players) || []; p.forEach(n => { regular[n] = true; }); if (p.length === 2) pairs.push(p); });
+  Object.keys(en).forEach(k => { const p = (en[k] && en[k].players) || []; p.forEach(n => { regular[n] = true; }); if (p.length === 2) pairs.push(p);
+    const e = en[k] || {}, nk = String(e.name || '').toLowerCase();
+    if (nk && (e.g === 'm' || e.g === 'w')) gOf[nk] = e.g;
+    if (nk) mateOf[nk] = String(e.mate || '').toLowerCase(); });
 }));
 const appName = {};
 try {
@@ -112,17 +115,41 @@ try {
   (m.matched || []).forEach(x => { if (x.customer && !appName[x.customer.id]) appName[x.customer.id] = x.name; });
 } catch (e) {  }
 const names = [], seen = {};
-const guests = {};
+const guests = {}, extra = {};
 String(input.guests || '').split('|').forEach(g => { const m = /^(.+):(\d+)$/.exec(g); if (m) guests[m[1]] = Number(m[2]); });
-customers.forEach(c => { const n = appName[c.id] || c.name, k = n.toLowerCase(); if (!seen[k]) { seen[k] = true; names.push(n); }
-  for (let g = 1; g <= (guests[c.id] || 0) && g <= 7; g++) { const gn = 'Guest ' + g + ' of ' + n.split(' ')[0]; if (!seen[gn.toLowerCase()]) { seen[gn.toLowerCase()] = true; names.push(gn); } } });
+const sexOf = v => /^(m|male|man|men)$/i.test(v) ? 'm' : /^(f|female|w|woman|women)$/i.test(v) ? 'w' : null;
+customers.forEach(c => { const n = appName[c.id] || c.name, k = n.toLowerCase(); if (!seen[k]) { seen[k] = true; names.push(n); extra[k] = { g: sexOf(c.sex) }; }
+  for (let g = 1; g <= (guests[c.id] || 0) && g <= 7; g++) { const gn = 'Guest ' + g + ' of ' + n.split(' ')[0]; if (!seen[gn.toLowerCase()]) { seen[gn.toLowerCase()] = true; names.push(gn); extra[gn.toLowerCase()] = { of: k };
+    if (g === 1 && extra[k] && !extra[k].guest) extra[k].guest = gn.toLowerCase(); } } });
 let x, remote = null;
 if (prev && prev.date === today && prev.status === 'setup' && !prev.discarded) { x = prev; remote = E.clone(prev); }
 else x = E.newSession({ seriesId: id, seriesName: meta.name || '', format: meta.format, scoring: meta.scoring, date: today,
   courts: prev && prev.courts && prev.courts.length ? prev.courts : (meta.courts || []), round1: prev ? prev.round1 : 'random', setTo: prev ? prev.setTo : 4, day: meta.day });
 if (!x.courts || !x.courts.length) return no('the social has no courts set yet (set them once on the iPad)');
-const solo = E.isSolo(x), added = [];
-if (solo) names.forEach(n => { if (E.addTeam(x, [n])) added.push(n); });
+const solo = E.isSolo(x), mixed = !!E.isMixed && E.isMixed(x), added = [];
+if (mixed) {
+  const here = {}, used = {};
+  names.forEach(n => { here[n.toLowerCase()] = n; });
+  const sex = k => gOf[k] || (extra[k] || {}).g || null;
+  names.forEach(n => { const k = n.toLowerCase(), b = (extra[k] || {}).of; if (b && !sex(k) && sex(b)) gOf[k] = sex(b) === 'm' ? 'w' : 'm'; });
+  names.forEach(n => {
+    const k = n.toLowerCase();
+    if (used[k]) return;
+    used[k] = true;
+    const ex = extra[k] || {}, last = mateOf[k];
+    let m = ex.guest && !used[ex.guest] ? ex.guest : ex.of && !used[ex.of] && (extra[ex.of] || {}).guest === k ? ex.of : null;
+    if (!m && last && here[last] && !used[last] && mateOf[last] === k) m = last;
+    if (m && sex(k) && sex(m) && sex(k) === sex(m)) m = null;
+    const a = E.addTeam(x, [n], { g: sex(k) });
+    if (a) added.push(n);
+    if (m) {
+      used[m] = true;
+      const b = E.addTeam(x, [here[m]], { g: sex(m) });
+      if (b) added.push(here[m]);
+      if (a && b) E.linkCouple(x, a.id, b.id);
+    }
+  });
+} else if (solo) names.forEach(n => { if (E.addTeam(x, [n])) added.push(n); });
 else {
   const left = names.slice(), lower = s => s.toLowerCase(), take = n => { const i = left.map(lower).indexOf(lower(n)); if (i >= 0) left.splice(i, 1); return i >= 0; };
   pairs.slice().reverse().forEach(p => { if (left.map(lower).indexOf(lower(p[0])) >= 0 && left.map(lower).indexOf(lower(p[1])) >= 0) { take(p[0]); take(p[1]); if (E.addTeam(x, p)) added.push(p.join(' & ')); } });
@@ -130,18 +157,30 @@ else {
 }
 const per = E.formatOf(x).per, act = E.activeTeams(x).length;
 if (act < per) return no('only ' + names.length + ' signed up, not enough for a court');
+const stamp = Date.now(), up = {}, put = (base, diff) => Object.keys(diff).forEach(k => { up[k ? base + '/' + k : base] = diff[k]; });
+const unmarked = mixed ? E.activeTeams(x).filter(t => !E.genderOf(x, t.id)).length : 0;
+if (unmarked) {
+  put(root + '/sessions/' + id + '/' + x.id, E.diffPaths(remote, x));
+  up[root + '/live/' + id] = { sessionId: x.id, rev: stamp.toString(36) + Math.random().toString(36).slice(2, 6) };
+  up[root + '/screens/ALL'] = { seriesId: id, at: stamp };
+  const wait = (meta.name || id) + ': ' + names.length + ' players from PlayByPoint are on the list; ' + unmarked + (unmarked === 1 ? ' is' : ' are') + ' not marked yet as a man or a woman. Mark them on the iPad, then press Start night.';
+  up[root + '/autostart/done/' + id] = today;
+  up[root + '/autostart/last'] = note('yes', wait);
+  up['__GATE__'] = gate();
+  return { ok: 'yes', why: '', patch: JSON.stringify(up), players: String(names.length), session: x.id, summary: wait };
+}
+if (mixed) { const mw = E.mixedCount(x); if (mw.m < 2 || mw.w < 2) return no(mw.m + ' men and ' + mw.w + ' women signed up, not enough for a court'); }
 x.date = today; x.month = today.slice(0, 7); x.start = now;
 if (!E.startNight(x, { sit: [] })) return no('the night could not be started');
 if (E.isWheel(x)) E.wheelRelease(x);
-const up = {}, put = (base, diff) => Object.keys(diff).forEach(k => { up[k ? base + '/' + k : base] = diff[k]; });
 put(root + '/sessions/' + id + '/' + x.id, E.diffPaths(remote, x));
 const rd = E.resultsDoc(x);
 if (Object.keys(rd.entries || {}).length) put(root + '/results/' + id + '/' + x.month + '/' + x.id, E.diffPaths(null, rd));
-const stamp = Date.now();
 up[root + '/live/' + id] = { sessionId: x.id, rev: stamp.toString(36) + Math.random().toString(36).slice(2, 6) };
 up[root + '/screens/ALL'] = { seriesId: id, at: stamp };
 const r1 = E.currentRound(x), sit = r1 ? (r1.sitting || []).length : 0;
-const summary = (meta.name || id) + ': started with ' + names.length + ' players from PlayByPoint' + (solo ? '' : ' (' + added.length + ' teams)') + ' on courts ' + x.courts.join(', ') + (sit ? ', ' + sit + ' sitting out round 1' : '') + '.';
+const couples = mixed ? E.couplesOf(x).filter(c => c.m && c.w).length : 0;
+const summary = (meta.name || id) + ': started with ' + names.length + ' players from PlayByPoint' + (mixed ? ' (' + couples + (couples === 1 ? ' couple' : ' couples') + ')' : solo ? '' : ' (' + added.length + ' teams)') + ' on courts ' + x.courts.join(', ') + (sit ? ', ' + sit + ' sitting out round 1' : '') + '.';
 up[root + '/autostart/done/' + id] = today;
 up[root + '/autostart/last'] = note('yes', summary);
 up['__GATE__'] = gate();

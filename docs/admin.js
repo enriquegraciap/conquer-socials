@@ -813,12 +813,16 @@
   // Mixed couples: a couple is added together, the man and the woman; the list shows everyone by couple, each with M or W
   // (tap it to change). Someone who came alone is added in the man's or the woman's box and partners another single.
   function couplesPanel(s, setup) {
-    var cur = E.currentRound(s), all = E.teamList(s), n = E.mixedCount(s);
+    var cur = E.currentRound(s), all = E.teamList(s), n = E.mixedCount(s), first = !cur;      // (partners matter for round 1)
     var add = function () {
       if (!(state.ui.p1 + state.ui.p2).trim()) return;
       var res = commit(function (x) { return E.addCouple(x, state.ui.p1, state.ui.p2); });
-      if (!res) toast('Already on the list.');
-      else { state.ui.p1 = ''; state.ui.p2 = ''; if (!setup) toast(res.name + (res.added.length > 1 ? ' join' : ' joins') + ' from the next round.'); }
+      if (!res || (!res.added.length && !first)) toast('Already on the list.');
+      else {
+        state.ui.p1 = ''; state.ui.p2 = '';
+        if (!res.added.length) toast(res.name + ' play round 1 together.');               // two already on the list, now partners
+        else if (!setup) toast(res.name + (res.added.length > 1 ? ' join' : ' joins') + ' from the next round.');
+      }
       state.ui.focus = 'p1'; render();
     };
     var status = function (t, mate) {
@@ -857,7 +861,7 @@
           oninput: function (e) { state.ui.p2 = e.target.value; }, onkeydown: function (e) { if (e.key === 'Enter') add(); } }),
         btn(setup ? 'Add couple' : 'Add late couple', 'primary', add, { id: 'addTeam' })
       ]),
-      h('p', { class: 'hint', style: 'margin:6px 0 0' }, 'Someone who came alone: type the name in the Man or the Woman box only. They partner another single for round 1.'),
+      h('p', { class: 'hint', style: 'margin:6px 0 0' }, 'Someone who came alone: type the name in the Man or the Woman box only. They partner another single for round 1. To choose who plays round 1 with whom, tap “with …” or “no partner yet”.'),
       S.voiceURL && V && V.supported ? h('div', { class: 'row', style: 'margin-top:10px' }, [
         btn([h('span', { 'aria-hidden': 'true' }, '\uD83C\uDFA4 '), 'Speak the names'], '', openVoice, { id: 'speakNames' }),
         h('span', { class: 'hint', style: 'margin:0' }, 'Say each couple, the man first; check the list; add them all at once.')
@@ -870,7 +874,8 @@
         return h('li', { class: (t.left ? 'gone' : '') + (row.first ? ' cpl' : '') }, [
           h('button', { type: 'button', class: 'gtag ' + (g || 'none'), 'data-g': t.name, disabled: !!t.left, 'aria-label': (g ? (g === 'm' ? 'Man' : 'Woman') + '. Tap to change ' : 'Not marked. Tap to mark ') + t.name, onclick: function () { flip(t); } }, g === 'm' ? 'M' : g === 'w' ? 'W' : '?'),
           h('button', { type: 'button', class: 'nm nmbtn', 'data-edit': t.name, 'aria-label': 'Edit the name of ' + t.name, onclick: function () { editTeam(t); } }, t.name),
-          h('span', { class: 'st' }, status(t, row.mate)),
+          first && !t.left ? h('button', { type: 'button', class: 'st stbtn', 'data-mate-of': t.name, 'aria-label': 'Choose who plays round 1 with ' + t.name,
+            onclick: function () { state.ui.modal = { type: 'mate', id: t.id }; render(); } }, status(t, row.mate)) : h('span', { class: 'st' }, status(t, row.mate)),
           btn('Edit', 'small', function () { editTeam(t); }, { 'aria-label': 'Edit ' + t.name }),
           t.left ? btn('Bring back', 'small', function () { commit(function (x) { x.teams[t.id].left = null; }); toast(t.name + ' rejoins from the next round.'); render(); })
             : btn('Remove', 'small danger', function () { removeTeam(t); }, { 'aria-label': 'Remove ' + t.name })
@@ -1207,6 +1212,23 @@
     if (m.type === 'confirm') {
       body = [h('h3', null, m.title), h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, m.text),
         h('div', { class: 'row end' }, [btn('Cancel', '', closeModal), btn(m.ok, m.danger ? 'danger' : 'primary', function () { state.ui.modal = null; m.onOk(); }, { id: 'modalOk' })])];
+    } else if (m.type === 'mate') {
+      // Mixed couples: who plays round 1 with this player (anyone of the other sex; those without a partner first)
+      var me = s.teams[m.id], gme = E.genderOf(s, m.id);
+      var paired = function (t) { var mt = t.mate && s.teams[t.mate]; return mt && mt.mate === t.id && !mt.left ? mt : null; };
+      var choices = E.activeTeams(s).filter(function (t) { return t.id !== m.id && (!gme || !E.genderOf(s, t.id) || E.genderOf(s, t.id) !== gme); })
+        .sort(function (x, y) { return (paired(x) ? 1 : 0) - (paired(y) ? 1 : 0) || x.order - y.order; });
+      body = !me ? [h('h3', null, 'Partner'), h('div', { class: 'row end' }, btn('Close', '', closeModal))] : [h('h3', null, 'Who plays round 1 with ' + me.name + '?'),
+        h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, 'From round 2 everyone changes partners. Whoever is left without a partner plays round 1 with another single.'),
+        choices.length ? h('div', { class: 'matelist' }, choices.map(function (t) {
+          var mt = paired(t), on = mt && mt.id === m.id;
+          return btn([t.name, mt && !on ? h('small', null, 'now with ' + mt.name) : null], on ? 'primary' : '', function () {
+            if (on) return closeModal();
+            commit(function (x) { E.linkCouple(x, m.id, t.id); });
+            state.ui.modal = null; toast(me.name + ' and ' + t.name + ' play round 1 together.'); render();
+          }, { 'data-mate': t.name });
+        })) : h('p', { class: 'hint' }, 'Nobody of the other sex is on the list yet.'),
+        h('div', { class: 'row end' }, btn('Cancel', '', closeModal))];
     } else if (m.type === 'tv') {
       body = [h('h3', null, 'TV screen'),
         h('p', { style: 'margin:0;font-size:17px;line-height:1.45' }, 'Open this address in the browser on each club TV, then press Full screen:'), h('div', { class: 'tvlink' }, S.here('tv')),

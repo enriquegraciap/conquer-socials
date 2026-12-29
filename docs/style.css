@@ -132,6 +132,10 @@ input[type=text], input[type=password] { border: 1px solid var(--rule); border-r
 .teamlist .gtag.w { border-color: #b4457a; color: #b4457a; }
 .teamlist .gtag.none { border-style: dashed; border-color: #c0392b; color: #c0392b; }
 .teamlist .gtag:disabled { opacity: .45; cursor: default; }
+.teamlist .stbtn { background: none; border: 0; padding: 10px 4px; color: var(--court); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.matelist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 52vh; overflow-y: auto; }
+.matelist .btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.matelist .btn small { font-size: 13px; font-weight: 400; opacity: .75; }
 .gboard + .gboard { margin-top: 14px; }
 .gboard h3 { margin: 6px 0 6px; font-family: var(--display); font-size: 19px; letter-spacing: .06em; text-transform: uppercase; color: var(--court); }
 .regulars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

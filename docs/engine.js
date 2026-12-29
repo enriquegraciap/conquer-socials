@@ -1056,19 +1056,23 @@
   }
 
   // Mixed couples: a man and a woman who signed up together (either name may be empty: someone who came alone).
-  // Whoever is already on the list stays as they are; two who are both without a partner become a couple.
-  // Gives back { id, ids, added, name } or null when there was nobody new to add.
+  // Someone already on the list keeps their place (and, if not marked yet, is marked as the box says); two names that
+  // are both on the list already become partners for round 1 (as when the automatic start put them on it one by one).
+  // Gives back { id, ids, added, name } or null when there was nothing to do.
   function addCouple(session, man, woman) {
     var added = [], one = function (nm, g) {
       nm = cleanName(nm);
       if (!nm) return null;
       var t = addEntry(session, [nm], { g: g });
       if (t) { added.push(t.id); return t; }
-      return teamList(session).filter(function (x) { return !x.left && entityKey(x.players) === entityKey([nm]); })[0] || null;
+      t = teamList(session).filter(function (x) { return !x.left && entityKey(x.players) === entityKey([nm]); })[0] || null;
+      if (t && !genderOf(session, t.id) && isMixed(session)) t.g = g;
+      return t;
     };
-    var a = one(man, 'm'), b = one(woman, 'w');
-    if (!added.length) return null;
-    if (a && b) linkCouple(session, a.id, b.id);
+    var a = one(man, 'm'), b = one(woman, 'w'), linked = false;
+    // (never two men or two women: someone already marked the other way keeps the partner they have)
+    if (a && b && !(a.mate === b.id && b.mate === a.id) && genderOf(session, a.id) !== genderOf(session, b.id)) linked = linkCouple(session, a.id, b.id);
+    if (!added.length && !linked) return null;
     firstRound(session);
     var both = [a, b].filter(Boolean);
     return { id: added[0], ids: both.map(function (t) { return t.id; }), added: added, name: both.map(function (t) { return t.name; }).join(' & ') };
@@ -1107,7 +1111,11 @@
   function removeTeam(session, id) {
     var t = session.teams[id];
     if (!t) return { removed: false };
-    if (session.status === 'setup' || !session.rounds.length) { delete session.teams[id]; return { removed: true }; }
+    if (session.status === 'setup' || !session.rounds.length) {
+      var mt = t.mate && session.teams[t.mate];
+      if (mt && mt.mate === id) delete mt.mate;          // (mixed couples: the partner is now on their own)
+      delete session.teams[id]; return { removed: true };
+    }
     var cur = currentRound(session), out = { removed: true };
     t.left = cur.n;
     var si = cur.sitting.indexOf(id);
@@ -1422,7 +1430,8 @@
         var r = rows[e.key] || (rows[e.key] = { key: e.key, name: e.name, players: e.players, points: 0, wins: 0, played: 0, diff: 0, sitOuts: 0, left: true });
         if (!t.left) r.left = false;
         if (e.g) r.g = e.g;                                // mixed couples: the men's and the women's tables
-        if (t.mate && session.teams[t.mate]) r.mate = session.teams[t.mate].name;   // ...and who they came with
+        var mt = t.mate && session.teams[t.mate];
+        if (mt && mt.mate === t.id) r.mate = mt.name;      // ...and who they came with
         r.points += s.points; r.wins += s.wins; r.played += s.played; r.diff += s.points - s.against; r.sitOuts += s.satOut;
       });
     });

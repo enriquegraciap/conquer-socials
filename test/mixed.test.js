@@ -140,6 +140,27 @@ test('mixed: someone already on the list is not added twice, and a couple can be
   assert.equal(E.addTeam(k, ['Ana'], { g: 'w' }).g, undefined);
 });
 
+test('mixed: two already on the list become partners when typed as a couple; a new partner leaves the old one alone', () => {
+  const s = E.newSession({ seriesId: 'test', courts: [7], format: 'kings-mixed' });
+  const a = E.addTeam(s, ['Luis']), b = E.addTeam(s, ['Ana']);     // put on the list one by one, not marked (as the automatic start can)
+  const out = E.addCouple(s, 'Luis', 'Ana');
+  assert.deepEqual(out.added, [], 'nobody new');
+  assert.equal(out.name, 'Luis & Ana');
+  assert.deepEqual([s.teams[a.id].g, s.teams[b.id].g], ['m', 'w'], 'marked as the boxes say');
+  assert.deepEqual([s.teams[a.id].mate, s.teams[b.id].mate], [b.id, a.id]);
+  assert.equal(E.addCouple(s, 'Luis', 'Ana'), null, 'already partners: nothing to do');
+  const c = E.addTeam(s, ['Bea'], { g: 'w' });
+  E.linkCouple(s, a.id, c.id);
+  assert.equal(s.teams[b.id].mate, undefined, 'Ana is on her own now');
+  assert.deepEqual(E.couplesOf(s).map(x => [x.m && s.teams[x.m].name, x.w && s.teams[x.w].name]), [['Luis', 'Bea'], [null, 'Ana']]);
+  // two women typed as a couple do not become partners (and Bea keeps Luis)
+  assert.equal(E.addCouple(s, 'Ana', 'Bea'), null);
+  assert.equal(s.teams[c.id].mate, a.id);
+  // removed before the start: the partner is on their own
+  E.removeTeam(s, a.id);
+  assert.equal(s.teams[c.id].mate, undefined);
+});
+
 test('mixed: a late couple starts on the bottom court; a man who leaves is replaced by a man who was sitting', () => {
   const s = mixed(5, [5, 6], 9);
   E.startNight(s);

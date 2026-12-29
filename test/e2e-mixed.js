@@ -47,8 +47,21 @@ const COUPLES = [['Ben Carter', 'Amy Carter'], ['Sam Hill', 'Lia Hill'], ['Max O
   await admin.click('.teamlist li:has([data-g="Wrong Box"]) >> text=Remove');
   if (await admin.locator('#modalOk').count()) await admin.click('#modalOk');
   await admin.waitForSelector('text=5 men and 6 women on 2 courts');
+  // who plays round 1 with whom can be changed: Nora with Tom, then Tom back with Joy
+  await admin.click('[data-mate-of="Nora Single"]');
+  assert.deepEqual((await admin.locator('.matelist [data-mate]').evaluateAll(els => els.map(e => e.getAttribute('data-mate')))).sort(), COUPLES.map(c => c[0]).sort(), 'the men to choose from');
+  await admin.click('[data-mate="Tom Reed"]');
+  await admin.waitForSelector('text=Nora Single and Tom Reed play round 1 together.');
+  const st = async who => (await admin.textContent(`[data-mate-of="${who}"]`)).trim();
+  assert.deepEqual([await st('Nora Single'), await st('Tom Reed'), await st('Joy Reed')], ['with Tom Reed', 'with Nora Single', 'no partner yet']);
+  await admin.click('[data-mate-of="Joy Reed"]');
+  await admin.waitForSelector('.matelist');
+  await admin.screenshot({ path: SHOTS + 'mixed-partner.png' });
+  await admin.click('[data-mate="Tom Reed"]');
+  await admin.waitForSelector('text=Joy Reed and Tom Reed play round 1 together.');
+  assert.deepEqual([await st('Nora Single'), await st('Joy Reed')], ['no partner yet', 'with Tom Reed']);
   await admin.screenshot({ path: SHOTS + 'mixed-setup.png', fullPage: true });
-  step('5 couples and a woman on her own: counted as 5 men and 6 women; a wrong box fixed with one tap');
+  step('5 couples and a woman on her own: counted as 5 men and 6 women; a wrong box fixed with one tap; partners for round 1 changed by tapping');
 
   // 3. the TVs before the start: the couples checked in
   await tv.goto(BASE + '/tempe/tv/?db=' + DB); await tall.goto(BASE + '/tempe/tv/?db=' + DB);

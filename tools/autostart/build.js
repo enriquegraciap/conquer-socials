@@ -49,9 +49,11 @@ const one = [
   M(4, 'http:ActionSendData', 'Which night the app shows', http({ url: DB + '/' + ROOT + '/live/' + SER + '.json', parse: true }), { follows: 3 }),
   M(5, 'http:ActionSendData', 'That night', http({ url: DB + '/' + ROOT + '/sessions/' + SER + '/{{ifempty(4.data.sessionId; "none")}}.json' }), { follows: 4 }),
   M(6, 'http:ActionSendData', 'Its saved nights', http({ url: DB + '/' + ROOT + '/results/' + SER + '.json' }), { follows: 5 }),
-  M(7, 'http:ActionSendData', 'PlayByPoint sessions', pbp('var.input.club', PROG + 'sessions?limit=100&sort=-date'), { follows: 6 })
+  M(7, 'http:ActionSendData', 'PlayByPoint sessions', pbp('var.input.club', PROG + 'sessions?limit=100&sort=-date'), { follows: 6 }),
+  // (the club's courts by name, so the courts booked for the session are the night's courts: "Court 6" is court 6)
+  M(84, 'http:ActionSendData', 'PlayByPoint courts', pbp('var.input.club', 'courts?limit=50'), { follows: 7 })
 ];
-let prev = 7; const pages = [];
+let prev = 84; const pages = [];
 // (PlayByPoint lists every sign-up the program ever had, 100 at a time: a weekly social needs several pages)
 for (let i = 1; i <= 8; i++) {
   const id = 40 + i, cur = i === 1 ? '' : '&cursor={{ifempty(' + (id - 1) + '.data.next_cursor; "none")}}';
@@ -67,11 +69,14 @@ one.push(M(71, 'http:ActionSendData', 'PlayByPoint customer', pbp('var.input.clu
 one.push(M(72, 'util:TextAggregator', 'All players', { parameters: { feeder: 70, rowSeparator: '\n' }, mapper: { value: '{{toString(71.data)}}' } }, { follows: 71 }));
 one.push(M(80, 'code:ExecuteCode', 'Register them and start the night', code(9, { club: '{{var.input.club}}', series: '{{var.input.series}}', engine_src: '{{toString(2.data)}}',
   series_raw: '{{toString(3.data)}}', live_raw: '{{toString(4.data)}}', prev_raw: '{{toString(5.data)}}', results_raw: '{{toString(6.data)}}', pool: '{{72.text}}', prime: '{{ifempty(60.result.prime; "")}}', guests: '{{ifempty(60.result.guests; "")}}',
-  today: today, now: nowT, start: '{{var.input.start}}' }), { follows: 72 }));
-// (the answer comes before the write, so a dry run answers too)
-one.push(M(82, 'scenario-service:ReturnData', 'Answer', { parameters: {}, mapper: { ok: '{{80.result.ok}}', summary: '{{80.result.summary}}' } }, { follows: 80 }));
-one.push(M(81, 'http:ActionSendData', 'Save it (the TVs show it)', http({ url: DB + '/.json', method: 'patch', parse: true, data: GATE }), { follows: 82 },
+  today: today, now: nowT, start: '{{var.input.start}}', sessions_raw: '{{toString(7.data)}}', courts_raw: '{{toString(84.data)}}' }), { follows: 72 }));
+// (a router runs its routes in order: the write first, then the answer; a dry run skips the write and still answers,
+// and a write that fails stops the run, so it shows as an error in Make)
+one.push(M(83, 'builtin:BasicRouter', 'Save first, then answer', { parameters: {}, mapper: null }, { follows: 80 }));
+const save = http({ url: DB + '/.json', method: 'patch', parse: true, data: GATE }); save.parameters.handleErrors = true;
+one.push(M(81, 'http:ActionSendData', 'Save it (the TVs show it)', save, { parent: { moduleId: 83, kind: 'route', index: 0 } },
   { name: 'Not a dry run', conditions: [[not('{{var.input.dry}}', '1'), { a: '{{80.result.patch}}', o: 'exist' }]] }));
+one.push(M(82, 'scenario-service:ReturnData', 'Answer', { parameters: {}, mapper: { ok: '{{80.result.ok}}', summary: '{{80.result.summary}}' } }, { parent: { moduleId: 83, kind: 'route', index: 1 } }));
 const oneDef = { name: 'Conquer - Socials auto-start: start one night (Claude)', scheduling: { type: 'on-demand' }, modules: one,
   interface: { input: [{ name: 'club', type: 'text', required: true }, { name: 'series', type: 'text', required: true }, { name: 'program', type: 'text', required: true },
     { name: 'start', type: 'text', required: false }, { name: 'dry', type: 'text', required: false }], output: [{ name: 'ok', type: 'text' }, { name: 'summary', type: 'text' }] } };

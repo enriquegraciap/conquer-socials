@@ -3,7 +3,8 @@
 // input: club (lehi|tempe), series (the social's id), engine_src (docs/engine.js, as published), series_raw (the social's
 //        settings), live_raw (which night the app shows now), prev_raw (that night), results_raw (all its saved nights),
 //        pool (one PlayByPoint customer answer per line), prime (the day's roster, customer ids in sign-up order, joined by |),
-//        today (YYYY-MM-DD at the club), now (HH:MM at the club), start (HH:MM the session starts), dry (1 = do not write)
+//        today (YYYY-MM-DD at the club), now (HH:MM at the club), start (HH:MM the session starts), dry (1 = do not write),
+//        sessions_raw (the program's sessions in PlayByPoint), courts_raw (the club's courts in PlayByPoint)
 // Gives back: ok (yes/no), why, patch (the database write, with __GATE__ where the admin key goes), players, summary.
 const parse = (s, d) => { if (s && typeof s === 'object' && s.type !== 'Buffer') return s; if (s && s.type === 'Buffer' && s.data) s = Buffer.from(s.data).toString('utf8'); try { const v = JSON.parse(s); return v === null || v === undefined ? d : v; } catch (e) { return d; } };
 const mod = { exports: {} };
@@ -53,11 +54,25 @@ customers.forEach(c => { const n = appName[c.id] || c.name, k = n.toLowerCase();
   // spots this player booked for friends: "Guest 1 of <first name>" (staff can rename them on the iPad)
   for (let g = 1; g <= (guests[c.id] || 0) && g <= 7; g++) { const gn = 'Guest ' + g + ' of ' + n.split(' ')[0]; if (!seen[gn.toLowerCase()]) { seen[gn.toLowerCase()] = true; names.push(gn); extra[gn.toLowerCase()] = { of: k };
     if (g === 1 && extra[k] && !extra[k].guest) extra[k].guest = gn.toLowerCase(); } } });
-// tonight's night: the one set up today and not started, or a new one with the last night's courts and settings
+// the courts booked for this session in PlayByPoint ("Court 6" there is court 6 here), in the order the last night or
+// the social had them if they are the same courts, otherwise from the lowest up to King's Court (the last one)
+const booked = (() => {
+  const ss = (parse(input.sessions_raw, {}) || {}).sessions, cs = (parse(input.courts_raw, {}) || {}).courts, num = {};
+  (Array.isArray(cs) ? cs : []).forEach(c => { const m = c && /\bcourt\s*#?\s*(\d+)\b/i.exec(String(c.name || '')); if (m && c.id) num[c.id] = Number(m[1]); });
+  const day = (Array.isArray(ss) ? ss : []).filter(s => s && s.date === today), st = String(input.start || '').slice(0, 5);
+  const s = day.filter(s => String(s.start_time || '').slice(0, 5) === st)[0] || day[0], out = [];
+  ((s && s.court_ids) || []).forEach(c => { const n = num[c]; if (n > 0 && out.indexOf(n) < 0) out.push(n); });
+  if (!out.length) return [];
+  const same = list => Array.isArray(list) && list.length === out.length && list.every(n => out.indexOf(Number(n)) >= 0);
+  return same(prev && prev.courts) ? prev.courts.map(Number) : same(meta.courts) ? meta.courts.map(Number) : out.slice().sort((a, b) => a - b);
+})();
+// tonight's night: the one set up today and not started (its courts as the staff left them), or a new one with the
+// last night's settings, on the courts booked in PlayByPoint (or, if none are, the last night's courts)
 let x, remote = null;
-if (prev && prev.date === today && prev.status === 'setup' && !prev.discarded) { x = prev; remote = E.clone(prev); }
+if (prev && prev.date === today && prev.status === 'setup' && !prev.discarded) { x = prev; remote = E.clone(prev); if (!(x.courts && x.courts.length) && booked.length) x.courts = booked.slice(); }
 else x = E.newSession({ seriesId: id, seriesName: meta.name || '', format: meta.format, scoring: meta.scoring, date: today,
-  courts: prev && prev.courts && prev.courts.length ? prev.courts : (meta.courts || []), round1: prev ? prev.round1 : 'random', setTo: prev ? prev.setTo : 4, day: meta.day });
+  courts: booked.length ? booked : prev && prev.courts && prev.courts.length ? prev.courts : (meta.courts || []), round1: prev ? prev.round1 : 'random', setTo: prev ? prev.setTo : 4, day: meta.day });
+const onBooked = booked.length > 0 && JSON.stringify((x.courts || []).map(Number)) === JSON.stringify(booked);
 if (!x.courts || !x.courts.length) return no('the social has no courts set yet (set them once on the iPad)');
 const solo = E.isSolo(x), mixed = !!E.isMixed && E.isMixed(x), added = [];
 if (mixed) {
@@ -119,7 +134,7 @@ up[root + '/live/' + id] = { sessionId: x.id, rev: stamp.toString(36) + Math.ran
 up[root + '/screens/ALL'] = { seriesId: id, at: stamp };
 const r1 = E.currentRound(x), sit = r1 ? (r1.sitting || []).length : 0;
 const couples = mixed ? E.couplesOf(x).filter(c => c.m && c.w).length : 0;
-const summary = (meta.name || id) + ': started with ' + names.length + ' players from PlayByPoint' + (mixed ? ' (' + couples + (couples === 1 ? ' couple' : ' couples') + ')' : solo ? '' : ' (' + added.length + ' teams)') + ' on courts ' + x.courts.join(', ') + (sit ? ', ' + sit + ' sitting out round 1' : '') + '.';
+const summary = (meta.name || id) + ': started with ' + names.length + ' players from PlayByPoint' + (mixed ? ' (' + couples + (couples === 1 ? ' couple' : ' couples') + ')' : solo ? '' : ' (' + added.length + ' teams)') + ' on courts ' + x.courts.join(', ') + (onBooked ? ' (as booked in PlayByPoint)' : '') + (sit ? ', ' + sit + ' sitting out round 1' : '') + '.';
 up[root + '/autostart/done/' + id] = today;
 up[root + '/autostart/last'] = note('yes', summary);
 up['__GATE__'] = gate();

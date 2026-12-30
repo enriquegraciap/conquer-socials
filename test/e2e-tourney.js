@@ -60,6 +60,9 @@ const head = { name: 'Test Cup', on: true, boards: def.boards.map(b => ({ id: b.
   assert.equal(await db('pub/tourney/m/a1'), null, 'nothing was saved');
   await type('a1', [[6, 4], [3, 6], [10, 8]]); await save('a1');
   await ipad.waitForSelector('.tm[data-match="a1"].done');
+  // (the match cards keep their look: their style is only for cards on this page, not for the TV's court names)
+  assert.deepEqual(await ipad.evaluate(() => ['a1', 'a2'].map(id => { const cs = getComputedStyle(document.querySelector('.tms .tm[data-match="' + id + '"]')); return [cs.backgroundColor, cs.borderLeftWidth, cs.borderTopLeftRadius, cs.paddingLeft].join(' '); })),
+    ['rgb(244, 249, 246) 8px 10px 14px', 'rgb(255, 255, 255) 8px 10px 14px'], 'a played match is a pale green card, one still to play a white one');
   assert.deepEqual((await db('pub/tourney/m/a1')).sets, [[6, 4], [3, 6], [10, 8]]);
   assert.equal((await db('pub/tourney/m/a1')).w, 'a');
   assert.ok((await card('a2').textContent()).includes('Eve Mar / Fay Rios'), 'the loser is in the 11:00 match');

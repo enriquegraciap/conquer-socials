@@ -140,6 +140,8 @@ const NAMES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Fran', 'Gaby', 'Hugo'
   await phone.waitForSelector('text=Score is in');
   await tv.waitForSelector('.tvcourt.done', { timeout: 8000 });
   assert.equal((await tv.textContent('.tvcourt.done .tm.a')).trim(), kingA + ' 👑', 'the crown goes to the winning pair');
+  assert.deepEqual(await tv.evaluate(() => Array.from(document.querySelectorAll('.tvcourt.done .tm')).map(el => getComputedStyle(el).backgroundColor + ' / ' + getComputedStyle(el).color)),
+    ['rgba(0, 0, 0, 0) / rgb(255, 255, 255)', 'rgba(0, 0, 0, 0) / rgb(255, 255, 255)'], 'both pairs\' names stay readable on the scored court: white letters straight on the green');
   // the other court from the organizer's iPad
   await admin.waitForFunction(() => document.querySelectorAll('.panel')[0].querySelectorAll('.courtcard.todo').length === 1, null, { timeout: 8000 });
   await admin.click('.panel >> nth=0 >> .courtcard[data-court="6"]');

@@ -129,6 +129,19 @@ const names = [['Ana', 'Luis'], ['Brooke', 'Tyler'], ['Carla', 'Mateo'], ['Dana'
   assert.match(await tv.textContent('.tvcourt.done .mid'), /6 . 2/);
   assert.equal((await tv.textContent('.tvcourt.done .tm.a')).trim(), bottomTeam + '\u00a0\uD83D\uDC51', 'left side wins: the crown follows the name');
   assert.ok(!(await tv.textContent('.tvcourt.done .tm.b')).includes('\uD83D\uDC51'), 'and not the losing team\'s');
+  // the names can be read on every court, scored or not: no box of their own behind them (a stray style once put a white
+  // one there, under white letters), and the letters are never the colour of what is behind them
+  const inks = await tv.evaluate(() => Array.from(document.querySelectorAll('.tvcourt .tm')).map(el => {
+    const clear = c => c === 'transparent' || /^rgba\(.*, 0\)$/.test(c), cs = getComputedStyle(el);
+    let n = el, behind = '';
+    for (; n && n.nodeType === 1 && !behind; n = n.parentNode) { const c = getComputedStyle(n).backgroundColor; if (!clear(c)) behind = c; }
+    return { done: el.parentNode.classList.contains('done'), ink: cs.color, own: clear(cs.backgroundColor), behind, pad: cs.paddingLeft, edge: cs.borderLeftWidth };
+  }));
+  assert.equal(inks.filter(k => k.done).length, 2, 'the scored court has its two sides');
+  assert.ok(inks.length > 2, 'and there are courts still to be scored');
+  inks.forEach(k => { assert.ok(k.own, 'a name has no box of its own behind it'); assert.notEqual(k.ink, k.behind, 'the letters stand out from the court');
+    assert.deepEqual([k.pad, k.edge], ['0px', '0px'], 'and nothing pushes the name in from its edge'); });
+  assert.deepEqual([...new Set(inks.filter(k => k.done).map(k => k.ink + ' on ' + k.behind))], ['rgb(255, 255, 255) on rgb(27, 122, 79)'], 'white names on the green of a scored court');
   const medals = await tv.locator('.tvboard >> nth=0 >> .tvrow .md').allTextContents();
   assert.deepEqual(medals.filter(Boolean), ['\uD83E\uDD47', '\uD83E\uDD48'], 'gold for the leader, silver for second; no medal for teams on zero');
   assert.ok(await tv.locator('.tvboard >> nth=0 >> .tvrow .md.gold').count() === 1);
